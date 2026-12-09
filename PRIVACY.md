@@ -1,13 +1,13 @@
 <!--
 PATH: PRIVACY.md
 PROJECT: NoXoZ AI Voice Control
-VERSION: v10.0.0
+VERSION: v11.0.0
 AUTHOR: Bruno DELNOZ / @NoXoZ.be
-DATE: 2026-10-13
+DATE: 2026-12-09 CET
 PURPOSE: Public local-data and microphone privacy information
 -->
 
-# Privacy — NoXoZ AI Voice Control v10.0.0
+# Privacy — NoXoZ AI Voice Control v11.0.0
 
 > Independent project; not affiliated with, endorsed by, sponsored by or officially connected to OpenAI or Anthropic.
 
@@ -23,7 +23,7 @@ The extension uses microphone input for amplitude/silence monitoring. **It is no
 
 ## Local settings
 
-`chrome.storage.local` holds options such as Full Flow, TOS duration, threshold, AutoSend, Trigger Read Aloud, platform selection, widget mode/position/size and Developer state.
+`chrome.storage.local` holds options such as Full Flow, TOS duration, threshold, AutoSend, AutoScroll, Trigger Read Aloud, platform selection, widget mode/position/size and Developer state.
 
 ## Diagnostics
 

@@ -1,40 +1,31 @@
-# NoXoZ AI Voice Control — repository packaging v10.0.0
-# Keep application sources, public docs and the unversioned installation ZIP.
-# Local/private archives, tests and historical material must not be published.
-.tests/
-.git/
-.old/
+# NoXoZ AI Voice Control — v10.1.0 — repository exclusions
+# Ignore every hidden directory at any depth; do not ignore the .gitignore file.
+.*/
+**/.*/
+
+# Explicit workspace/private directories (documentation / exported data / history / tests / packages)
 .docs/
-.private/
+.exports/
+.old/
+.tests/
 .zip/
+
+# Other scratch directories (never part of public repository)
 tests/
 test/
-node_modules/
 __pycache__/
-.pytest_cache/
-.vscode/
-.idea/
-*.swp
-*~
-*.bak
-*.tmp
-*.pid
-*.db
-*.log
+node_modules/
+logs/
+tmp/
+
+# Generated files and local state
+*.zip
 *.tar.gz
 *.rar
-*.zip
-!NoXoZ_AI_VoiceControl-public.zip
-logs/
-output/
-results/
-secrets/
-.secrets/
-certs/
-uploads/
-creation_log/
-
-# Do not add private rules or diagnostic exports to a public repository.
-*_PRIVATE_*
-*_SECRET_*
-*.har
+*.log
+*.db
+*.pid
+*.bak
+*.swp
+*.tmp
+.DS_Store

@@ -1,0 +1,21 @@
+/* Voice Control host palette and legacy control bridge; Generic UI 7.0.3 stays immutable. */
+#cgas-mini-widget[data-noxoz-ui] {
+  --noxoz-outline-color: rgba(183,80,255,.95);
+  --noxoz-outline-width: 1px;
+  --noxoz-button-border: rgba(255,255,255,.18);
+}
+#cgas-mini-widget[data-noxoz-ui].cgx-mode-mini,
+#cgas-mini-widget[data-noxoz-ui].cgx-mode-maxi {min-width:24px!important;min-height:24px!important;}
+#cgas-mini-widget[data-noxoz-ui] .noxoz-ui-mini-scroll {min-width:0;}
+#cgas-mini-widget[data-noxoz-ui] .cgx-header {flex-shrink:0;}
+#cgas-mini-widget[data-noxoz-ui] .cgx-mini-top #cgas-mini-title {width:auto;min-width:0;text-align:left;}
+#cgas-mini-widget[data-noxoz-ui] .cgx-footer-mini {color:#dbeafe;}
+#cgas-mini-widget[data-noxoz-ui] .cgx-dev-log-actions {position:static;transform:none;}
+#cgas-mini-widget[data-noxoz-ui] .cgx-dev-header {justify-content:space-between;}
+#cgas-mini-widget[data-noxoz-ui] .cgx-dev-header .cgx-dev-title {text-align:left;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+#cgas-mini-widget[data-noxoz-ui] .cgx-dev-log-actions button {position:static;}
+#cgas-mini-widget[data-noxoz-ui] .noxoz-ui-dev-pane #cgas-dev-box {overflow:visible;}
+#cgas-mini-widget[data-noxoz-ui].cgx-mode-maxi #cgas-mini-header {min-width:0;}
+#cgas-mini-widget[data-noxoz-ui] .cgx-resize-handle {touch-action:none;}
+#cgas-mini-widget[data-noxoz-ui] .cgx-header[data-drag],
+#cgas-mini-widget[data-noxoz-ui] .cgx-button-shell[data-drag] {touch-action:none;}

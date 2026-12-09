@@ -8,10 +8,40 @@
  * PROJECT      : NoXoZ_AI_VoiceControl
  * PROJECT ROOT : /mnt/data2_78g/Security/scripts/Projects_web/NoXoZ_AI_VoiceControl/
  * TARGET USAGE : Personal dual-mode ChatGPT / Claude modular voice-flow controller.
- * VERSION      : v10.0.0
- * DATE         : 2026-10-13
+ * VERSION      : v11.0.0
+ * DATE         : 2026-12-09
  * ==============================================================================
  * CHANGELOG:
+ *   v11.0.0 – 2026-12-09 – AutoScroll default ON and standard toggle styling; final scroll unchanged.
+ *   v10.5.0 – 2026-12-09 – Final conversation scroll only.
+ *   v10.4.0 – 2026-12-09 – AutoScroll diagnostics only.
+ *   v10.2.0 – 2026-12-02 – Immutable Generic UI 7.0.3 host adapter; display only.
+ *   v10.1.1 – 2026-12-02 – Read Aloud DOM resolver cleanup.
+ *       Fixed: latest/current assistant is resolved before its local final action bar.
+ *       Fixed: manual and Full Flow Read Aloud share the same assistant-first target rule.
+ *       Fixed: Trigger Read Aloud fails closed instead of replaying an older assistant turn.
+ *       Cleanup: page-global toolbar discovery demoted to compatibility fallback only.
+ *   v10.1.0 – 2026-11-09 – Generic UI shell integration: four display levels, per-mode geometry, Reload X restoration, hidden-on-refresh behavior.
+ *   v10.0.6 – 2026-10-31 20:06 CET – Rebuild Read Aloud target selection and Full Flow response/trigger gates for the current ChatGPT UI.
+ *       Fixed: manual ReadAloud Last resolves the newest response action row and clicks the current third-position Read Aloud control.
+ *       Fixed: 4-button response-local player rows no longer override the real assistant action toolbar.
+ *       Fixed: response completion no longer waits for the Read Aloud toolbar; Read Aloud readiness is handled by its own gate after the response settles.
+ *       Fixed: Trigger ReadAloud re-resolves a replaced/detached current-response button instead of freezing or falling back to a prior answer.
+ *       Preserved: visible UI/CSS, TOS microphone/volume engine, AutoSend, Set ReadAloud activation-only behavior, modes and panel placement.
+ *   v10.0.5 – 2026-10-31 19:16 CET – Repair current ChatGPT Read Aloud player integration and Full Flow startup.
+ *       Fixed: manual ReadAloud Last no longer blocks on stale/global DOM playback guesses; only an extension-owned active session blocks a second start.
+ *       Fixed: current ChatGPT player/audio controls are detected after the third action button is clicked, including separate Pause/Play player controls.
+ *       Fixed: Full Flow no longer refuses Dictate because an unrelated/stale Read Aloud DOM control looks active.
+ *       Fixed: assistant-turn enumeration keeps per-response leaf roots instead of collapsing multiple rendered replies into one outer container.
+ *       Preserved: TOS microphone/volume logic, AutoSend behavior, interface/CSS, modes and existing user-visible controls.
+ *   v10.0.4 – 2026-10-31 19:03 CET – Fix false playback-active detection blocking manual ReadAloud Last Message.
+ *       Fixed: idle third-slot icon/signature changes no longer count as active playback unless an extension-owned session is active or the control explicitly exposes Stop/Pause semantics.
+ *   v10.0.3 – 2026-10-31 – Detect Read Aloud semantically, with safe 3rd-slot fallback across manual and automatic response targeting.
+ *       Fixed: Set ReadAloud Mode always submits the activation command; never alternates to deactivation on repeated clicks or across chats.
+ *   v10.0.2 – 2026-10-20 – Bind each triggered playback to a NEW post-SEND action row,
+ *       reject the prior answer, and guard playback sessions against double-start.
+ *       Fail closed with an explicit status if a current response stays undiscoverable.
+ *   v10.0.1 – 2026-10-19 – Anchor panel beside the prompt attachment (+) button on page load, SPA chat changes and toolbar restore; preserve P5 voice/Read Aloud logic.
  *   v10.0.0 – 2026-10-13 – Public release package and documentation only; functional state machine unchanged from v9.0.7.
  *   v9.0.7 – 2026-10-13 – Recover first-cycle Trigger ON from promoted DOM container; reload opens narrow movable Dev at top-left.
  *   v9.0.6 – 2026-10-13 – Fix Trigger ON on mixed user/assistant DOM nesting; safely recover new answer from completed toolbar.
@@ -472,22 +502,13 @@
 
     const VERSION = (() => {
         try {
-            return chrome.runtime.getManifest().version || '10.0.0';
+            return '11.0.0';
         } catch (error) {
-            return '9.0.6';
+            return '11.0.0';
         }
     })();
     const WIDGET_ID = 'cgas-mini-widget';
 
-    function getExtensionApi() {
-        if (typeof chrome !== 'undefined' && chrome && chrome.runtime && typeof chrome.runtime.sendMessage === 'function') {
-            return chrome;
-        }
-        if (typeof browser !== 'undefined' && browser && browser.runtime && typeof browser.runtime.sendMessage === 'function') {
-            return browser;
-        }
-        return null;
-    }
 
     /*
      * Do not abort when the same version is reinjected. After an extension reload,
@@ -510,12 +531,17 @@
         maximized: 'cgasMini.maximized',
         visible: 'cgasMini.visible',
         sendEnabled: 'cgasMini.sendEnabled',
+        autoScrollEnabled: 'cgasMini.autoScrollEnabled',
         readAloudEnabled: 'cgasMini.readAloudEnabled',
         triggerReadAloudEnabled: 'cgasMini.triggerReadAloudEnabled',
         platformMode: 'cgasMini.platformMode',
         dev: 'cgasMini.dev',
         maxiWidth: 'cgasMini.maxiWidth',
-        maxiHeight: 'cgasMini.maxiHeight'
+        maxiHeight: 'cgasMini.maxiHeight',
+        genericGeometry: 'noxoz.generic-ui.chatgpt-export.geometry',
+        genericReloadRestore: 'noxoz.generic-ui.chatgpt-export.reloadRestore',
+        alwaysVisible: 'cgasMini.ui.alwaysVisible',
+        developerSplit: 'cgasMini.ui.developerSplit'
     };
 
     const PLATFORM_PROFILES = Object.freeze({
@@ -573,7 +599,11 @@
         minimized: false,
         maximized: false,
         visible: panelVisible,
+        mode: 'mini',
+        alwaysVisible: false,
+        developerSplit: null,
         sendEnabled: true,
+        autoScrollEnabled: true,
         readAloudEnabled: false,
         triggerReadAloudEnabled: false,
         platformMode: defaultPlatformModeForCurrentHost(),
@@ -584,7 +614,76 @@
         pageReadAloudLastActionAt: 0
     };
 
+    // v10.1.0 Generic UI shell. Business/voice logic stays outside this layer.
+    const GENERIC_UI = window.NoXoZGenericUI || null;
+    const GENERIC_UI_CONFIG = window.NoXoZGenericUIConfig || {
+        safeMargin: 8,
+        modes: {
+            button: { resizable: false },
+            mini: { resizable: true, minWidth: 24, minHeight: 24 },
+            maxiUser: { resizable: true, defaultWidth: 274, minWidth: 24, minHeight: 24 },
+            maxiDev: { resizable: true, defaultWidth: 314, minWidth: 24, minHeight: 24 }
+        }
+    };
+    const UI_MODE_ORDER = Object.freeze(['button', 'mini', 'maxiUser', 'maxiDev']);
+    const UI_MINI_ESTABLISHED_WIDTH = 126;
+    let uiGeometry = { button: null, mini: null, maxiUser: null, maxiDev: null };
+
+    function logicalUiMode() {
+        return GENERIC_UI.logicalMode(state);
+    }
+
+    function applyLogicalUiMode(mode) {
+        const next = UI_MODE_ORDER.includes(mode) ? mode : 'mini';
+        GENERIC_UI.applyLogicalMode(state, next);
+        state.minimized = next === 'button';
+        state.maximized = next === 'maxiUser' || next === 'maxiDev';
+        return next;
+    }
+
+    function nextLogicalUiMode(mode) {
+        if (GENERIC_UI && typeof GENERIC_UI.next === 'function') return GENERIC_UI.next(mode);
+        const index = UI_MODE_ORDER.indexOf(mode);
+        return index >= 0 && index < UI_MODE_ORDER.length - 1 ? UI_MODE_ORDER[index + 1] : null;
+    }
+
+    function previousLogicalUiMode(mode) {
+        if (GENERIC_UI && typeof GENERIC_UI.previous === 'function') return GENERIC_UI.previous(mode);
+        const index = UI_MODE_ORDER.indexOf(mode);
+        return index > 0 ? UI_MODE_ORDER[index - 1] : null;
+    }
+
+    function normalizeUiGeometry(value) {
+        const out = { button: null, mini: null, maxiUser: null, maxiDev: null };
+        if (!value || typeof value !== 'object') return out;
+        for (const mode of UI_MODE_ORDER) {
+            const source = value[mode];
+            if (!source || typeof source !== 'object') continue;
+            const left = Number(source.left), top = Number(source.top);
+            const width = Number(source.width), height = Number(source.height);
+            out[mode] = {
+                left: source.left != null && Number.isFinite(left) ? left : null,
+                top: source.top != null && Number.isFinite(top) ? top : null,
+                width: Number.isFinite(width) && width > 0 ? width : null,
+                height: Number.isFinite(height) && height > 0 ? height : null
+            };
+        }
+        return out;
+    }
+
+    async function saveUiGeometry() {
+        await chromeStorageSet({ [STORAGE_KEYS.genericGeometry]: uiGeometry });
+    }
+
+    function modeGeometry(mode) {
+        const key = UI_MODE_ORDER.includes(mode) ? mode : 'mini';
+        if (!uiGeometry[key]) uiGeometry[key] = { left: null, top: null, width: null, height: null };
+        return uiGeometry[key];
+    }
+
     let widget = null;
+    let voiceUi = null;
+    const VOICE_UI = window.NoXoZVoiceUIAdapter;
     let audioStream = null;
     let audioContext = null;
     let audioAnalyser = null;
@@ -614,9 +713,15 @@
     let assistantResponseNetworkCompletedAt = 0;
     let assistantResponseTargetRoot = null;
     let assistantResponseMissingTargetLogged = false;
+    let assistantResponseBaselineRoot = null;
     let assistantResponseBaselineKey = '';
     let assistantResponseBaselineText = '';
     let assistantResponseBaselineReadAloudButton = null;
+    let assistantResponseBaselineActionButtons = new Set();
+    let assistantResponseBaselineActionTexts = new Set();
+    let assistantResponseTargetButton = null;
+    let assistantResponseFailureAt = 0;
+    let manualReadAloudPlaybackSessionActive = 0;
     let triggerReadAloudFailureLatched = false;
     let assistantResponsePerformanceStart = 0;
     let assistantResponsePerformanceObserver = null;
@@ -785,77 +890,58 @@
 
     async function loadState() {
         const stored = await chromeStorageGet(Object.values(STORAGE_KEYS));
-        const firstRunForVersion = String(stored[STORAGE_KEYS.version] || '') !== VERSION;
+        const firstRunForVersion = !stored[STORAGE_KEYS.version];
 
         state.fullFlowEnabled = firstRunForVersion ? false : Boolean(stored[STORAGE_KEYS.fullFlowEnabled]);
         state.enabled = firstRunForVersion ? true : Boolean(stored[STORAGE_KEYS.enabled]);
         state.tosSeconds = firstRunForVersion ? CONFIG.tosDefaultSeconds : clampTosSeconds(stored[STORAGE_KEYS.tosSeconds]);
         state.threshold = firstRunForVersion ? CONFIG.thresholdDefault : clampThreshold(stored[STORAGE_KEYS.threshold]);
-        state.minimized = firstRunForVersion ? false : Boolean(stored[STORAGE_KEYS.minimized]);
-        state.maximized = firstRunForVersion ? true : Boolean(stored[STORAGE_KEYS.maximized]);
-        if (state.minimized) {
-            state.maximized = false;
-        }
-        state.visible = firstRunForVersion ? panelVisible : stored[STORAGE_KEYS.visible] !== false;
         state.sendEnabled = firstRunForVersion ? true : stored[STORAGE_KEYS.sendEnabled] !== false;
+        state.autoScrollEnabled = stored[STORAGE_KEYS.autoScrollEnabled] !== false;
         state.readAloudEnabled = firstRunForVersion ? false : Boolean(stored[STORAGE_KEYS.readAloudEnabled]);
         state.triggerReadAloudEnabled = firstRunForVersion ? true : Boolean(stored[STORAGE_KEYS.triggerReadAloudEnabled]);
         state.platformMode = firstRunForVersion
             ? defaultPlatformModeForCurrentHost()
             : normalizePlatformMode(stored[STORAGE_KEYS.platformMode] || defaultPlatformModeForCurrentHost());
-        state.dev = firstRunForVersion ? false : Boolean(stored[STORAGE_KEYS.dev]);
-        const storedMaxiWidth = Number(stored[STORAGE_KEYS.maxiWidth]);
-        const storedMaxiHeight = Number(stored[STORAGE_KEYS.maxiHeight]);
-        state.maxiWidth = Number.isFinite(storedMaxiWidth) && storedMaxiWidth > 0 ? storedMaxiWidth : 0;
-        state.maxiHeight = Number.isFinite(storedMaxiHeight) && storedMaxiHeight > 0 ? storedMaxiHeight : 0;
 
-        const left = Number(stored[STORAGE_KEYS.left]);
-        const top = Number(stored[STORAGE_KEYS.top]);
-        state.left = Number.isFinite(left) ? left : null;
-        state.top = Number.isFinite(top) ? top : null;
-
-        /* 9.0.7: every Reload Ext / page bootstrap opens the draggable
-         * Developer Maxi at its minimum width, top-left. Flow toggles stay
-         * exactly as stored except on the existing first-version migration. */
-        state.dev = true;
-        state.minimized = false;
-        state.maximized = true;
-        state.visible = true;
-        state.left = 4;
-        state.top = 4;
-        state.maxiWidth = 300;
-        state.maxiHeight = 0; // natural height, limited by viewport CSS
+        uiGeometry = normalizeUiGeometry(stored[STORAGE_KEYS.genericGeometry]);
+        const reloadRestore = stored[STORAGE_KEYS.genericReloadRestore];
+        const tab = VOICE_UI.readTab();
+        const legacyMode = stored[STORAGE_KEYS.minimized] ? 'button'
+            : stored[STORAGE_KEYS.maximized] ? (stored[STORAGE_KEYS.dev] ? 'maxiDev' : 'maxiUser') : 'mini';
+        state.alwaysVisible = Boolean(stored[STORAGE_KEYS.alwaysVisible]);
+        const split = stored[STORAGE_KEYS.developerSplit];
+        state.developerSplit = typeof split === 'number' && Number.isFinite(split) ? Math.max(0, Math.min(1, split)) : null;
+        const reloadMode = UI_MODE_ORDER.includes(tab.reloadMode) ? tab.reloadMode : null;
+        const legacyReloadMode = reloadRestore?.restore === true && UI_MODE_ORDER.includes(reloadRestore.mode) ? reloadRestore.mode : null;
+        const restoreMode = reloadMode || legacyReloadMode || (UI_MODE_ORDER.includes(tab.mode) ? tab.mode : legacyMode);
+        applyLogicalUiMode(restoreMode);
+        // Voice Flow is not a multi-page export job: retain its validated ability to run hidden.
+        state.visible = Boolean(reloadMode || legacyReloadMode || GENERIC_UI.shouldRestoreVisibility(state.alwaysVisible, tab.available ? tab.visible : stored[STORAGE_KEYS.visible], false));
+        VOICE_UI.saveTab(state);
+        const geometry = modeGeometry(restoreMode);
+        state.left = geometry.left;
+        state.top = geometry.top;
 
         if (firstRunForVersion) {
             await chromeStorageSet({
-                [STORAGE_KEYS.version]: VERSION,
                 [STORAGE_KEYS.fullFlowEnabled]: false,
                 [STORAGE_KEYS.enabled]: true,
                 [STORAGE_KEYS.tosSeconds]: String(state.tosSeconds),
                 [STORAGE_KEYS.threshold]: String(state.threshold),
-                [STORAGE_KEYS.minimized]: false,
-                [STORAGE_KEYS.maximized]: true,
-                [STORAGE_KEYS.visible]: true,
                 [STORAGE_KEYS.sendEnabled]: true,
                 [STORAGE_KEYS.readAloudEnabled]: false,
                 [STORAGE_KEYS.triggerReadAloudEnabled]: true,
-                [STORAGE_KEYS.platformMode]: state.platformMode,
-                [STORAGE_KEYS.dev]: true,
-                [STORAGE_KEYS.maxiWidth]: '300',
-                [STORAGE_KEYS.maxiHeight]: '0',
-                [STORAGE_KEYS.left]: '4',
-                [STORAGE_KEYS.top]: '4'
+                [STORAGE_KEYS.platformMode]: state.platformMode
             });
         }
         await chromeStorageSet({
-            [STORAGE_KEYS.dev]: true,
-            [STORAGE_KEYS.minimized]: false,
-            [STORAGE_KEYS.maximized]: true,
-            [STORAGE_KEYS.visible]: true,
-            [STORAGE_KEYS.left]: '4',
-            [STORAGE_KEYS.top]: '4',
-            [STORAGE_KEYS.maxiWidth]: '300',
-            [STORAGE_KEYS.maxiHeight]: '0'
+            [STORAGE_KEYS.version]: VERSION,
+            [STORAGE_KEYS.minimized]: state.minimized,
+            [STORAGE_KEYS.maximized]: state.maximized,
+            [STORAGE_KEYS.dev]: state.dev,
+            [STORAGE_KEYS.visible]: state.visible,
+            [STORAGE_KEYS.genericReloadRestore]: null
         });
     }
 
@@ -887,6 +973,9 @@
         }
         if (Object.prototype.hasOwnProperty.call(patch, 'visible')) {
             values[STORAGE_KEYS.visible] = Boolean(patch.visible);
+        }
+        if (Object.prototype.hasOwnProperty.call(patch, 'autoScrollEnabled')) {
+            values[STORAGE_KEYS.autoScrollEnabled] = Boolean(patch.autoScrollEnabled);
         }
         if (Object.prototype.hasOwnProperty.call(patch, 'sendEnabled')) {
             values[STORAGE_KEYS.sendEnabled] = Boolean(patch.sendEnabled);
@@ -1081,47 +1170,6 @@
             el.dispatchEvent(new Event('input', { bubbles: true, cancelable: true }));
         }
         el.dispatchEvent(new Event('change', { bubbles: true, cancelable: true }));
-    }
-    function setComposerText(text) {
-        const value = String(text || '');
-        for (const el of getComposerCandidates()) {
-            try {
-                el.focus();
-
-                if (typeof el.value === 'string') {
-                    const proto = el.tagName === 'TEXTAREA'
-                        ? window.HTMLTextAreaElement.prototype
-                        : window.HTMLInputElement.prototype;
-                    const descriptor = Object.getOwnPropertyDescriptor(proto, 'value');
-                    if (descriptor && typeof descriptor.set === 'function') {
-                        descriptor.set.call(el, value);
-                    } else {
-                        el.value = value;
-                    }
-                    dispatchComposerInput(el, value);
-                    return true;
-                }
-
-                const selection = window.getSelection && window.getSelection();
-                if (selection && document.createRange) {
-                    const range = document.createRange();
-                    range.selectNodeContents(el);
-                    selection.removeAllRanges();
-                    selection.addRange(range);
-                }
-
-                if (document.queryCommandSupported && document.queryCommandSupported('insertText')) {
-                    document.execCommand('insertText', false, value);
-                } else {
-                    el.textContent = value;
-                }
-                dispatchComposerInput(el, value);
-                return true;
-            } catch (error) {
-                console.log('[CGAS Mini] composer text injection failed:', error.message);
-            }
-        }
-        return false;
     }
 
     function appendComposerText(text) {
@@ -1544,7 +1592,7 @@
             };
         });
 
-        if (candidates.length < 5) {
+        if (candidates.length < 3) {
             return [];
         }
 
@@ -1559,31 +1607,68 @@
             row.centerY = row.items.reduce((sum, item) => sum + item.centerY, 0) / row.items.length;
         }
 
-        const usableRows = rows.filter((row) => row.items.length >= 4);
+        const usableRows = rows
+            .filter((row) => row.items.length >= 3)
+            .map((row) => {
+                const buttons = row.items
+                    .slice()
+                    .sort((a, b) => a.rect.left - b.rect.left)
+                    .map((item) => item.button);
+                return {
+                    row,
+                    buttons,
+                    readAloudButton: selectReadAloudFromActionRow(buttons)
+                };
+            })
+            .filter((item) => Boolean(item.readAloudButton));
+
         if (!usableRows.length) {
             return [];
         }
 
-        usableRows.sort((a, b) => {
-            if (b.items.length !== a.items.length) {
-                return b.items.length - a.items.length;
-            }
-            return b.centerY - a.centerY;
-        });
+        /* v10.0.6: choose the actual response action toolbar, not the row with
+         * the largest number of buttons.  Current ChatGPT can render a separate
+         * 4-button audio player near the response while the response actions
+         * themselves contain 3+ buttons.  The old "largest row wins" rule could
+         * therefore select the player and never click Read Aloud. */
+        usableRows.sort((a, b) => b.row.centerY - a.row.centerY);
+        return usableRows[0].buttons;
+    }
 
-        return usableRows[0].items
-            .sort((a, b) => a.rect.left - b.rect.left)
-            .map((item) => item.button);
+    /* v10.0.6: identify Read Aloud inside ONE assistant response toolbar.
+     * Prefer explicit accessible semantics.  In the current icon-only ChatGPT
+     * response toolbar Read Aloud is the THIRD button (index 2).  Player rows
+     * (Play/Pause/seek/speed) are explicitly rejected so they cannot steal the
+     * third-position fallback. */
+    function selectReadAloudFromActionRow(row) {
+        if (!row || row.length < 3) return null;
+        const explicit = row.filter((button) => {
+            const label = getReadAloudActionDescriptor(button);
+            return readAloudActionText('start').test(label) ||
+                /(?:stop|pause|arr[eê]ter).*?(?:read|reading|audio|playback|lecture|speaker)/i.test(label);
+        });
+        if (explicit.length === 1) return explicit[0];
+        if (explicit.length > 1) return null; // ambiguous: never click randomly
+
+        const descriptors = row.map((button) => getReadAloudActionDescriptor(button));
+        const playerSignals = descriptors.filter((label) =>
+            /(?:^|\b)(?:play|pause|resume|rewind|forward|seek|speed|10\s*(?:seconds?|s)|15\s*(?:seconds?|s)|30\s*(?:seconds?|s))(?:\b|$)/i.test(label));
+        if (playerSignals.length >= 2) {
+            return null;
+        }
+
+        const third = row[2];
+        const label = getReadAloudActionDescriptor(third);
+        if (/(?:copy|copier|thumb|like|dislike|share|partager|add to project|project source|save|bookmark|more|options|retry|regenerate|voice chat|voice mode|dictat|recording|microphone|upload|download|send|envoyer|play|pause|resume|rewind|forward|seek|speed|seconds?)/i.test(label)) {
+            return null;
+        }
+        return third;
     }
 
     function getFixedReadAloudSlotButton(messageRoot) {
         const root = messageRoot || getLatestAssistantMessageRoot();
-        if (!root) {
-            return null;
-        }
-        const row = collectAssistantBottomActionRowButtons(root);
-        // Current ChatGPT action row: Read Aloud is the FIFTH control (index 4).
-        return row.length >= 5 ? row[4] : null;
+        if (!root) return null;
+        return selectReadAloudFromActionRow(collectAssistantBottomActionRowButtons(root));
     }
 
     function learnFixedReadAloudIdleSignature(excludeRoot) {
@@ -1891,33 +1976,10 @@
         return candidates[0].button;
     }
 
-    function rememberedReadAloudToggleIsActive(messageRoot) {
-        const button = resolveRememberedReadAloudToggle(messageRoot);
-        if (!button) {
-            return false;
-        }
-        const signature = readAloudToggleSignature(button);
-        if (!signature) {
-            return false;
-        }
-        if (lastReadAloudToggleActiveSignature && signature === lastReadAloudToggleActiveSignature) {
-            return true;
-        }
-        if (lastReadAloudToggleIdleSignature && signature !== lastReadAloudToggleIdleSignature) {
-            return true;
-        }
-        /*
-         * A dispatched click is not proof that ChatGPT actually started audio.
-         * Only a real Stop/active-state DOM change may mark playback active.
-         */
-        return false;
-    }
 
-    /* v8.11.10: ChatGPT may render message action controls without the older
-     * data-message-author-role, conversation-turn, markdown or prose markers.
-     * Discover the LAST compact response action row directly by its geometry.
-     * Only take rows with at least five aligned icon controls, excluding our UI.
-     * This fallback is used only when all semantic assistant roots failed. */
+    /* Discover the latest compact assistant action row when turn markers are absent.
+     * Slot selection is semantic-first, then third-position only for unlabeled UI.
+     * Action-row discovery and playback MUST agree on the same selected button. */
     function findLatestAssistantActionRowRoot() {
         const rows = [];
         for (const button of safeQueryAll(document, 'button,[role="button"]')) {
@@ -1934,21 +1996,24 @@
             if (!row) { row = { y: centerY, left: rect.left, buttons: [] }; rows.push(row); }
             row.buttons.push(button);
         }
-        const candidates = rows.filter((row) => row.buttons.length >= 5);
+        const candidates = rows.filter((row) => row.buttons.length >= 3);
         candidates.forEach((row) => row.buttons.sort((a, b) =>
             a.getBoundingClientRect().left - b.getBoundingClientRect().left));
-        // Use DOM order of the toolbar's fifth button, not screen Y or selector priority.
+        // Compare the same speaker control used by manual/automatic playback.
         candidates.sort((a, b) => {
-            const x = a.buttons[4], y = b.buttons[4];
+            const x = selectReadAloudFromActionRow(a.buttons);
+            const y = selectReadAloudFromActionRow(b.buttons);
+            if (!x || !y) return 0;
             if (x === y) return 0;
             return (x.compareDocumentPosition(y) & Node.DOCUMENT_POSITION_FOLLOWING) ? -1 : 1;
         });
         for (let i = candidates.length - 1; i >= 0; i--) {
             const row = candidates[i];
-            const fifth = row.buttons[4];
+            const speaker = selectReadAloudFromActionRow(row.buttons);
+            if (!speaker) continue;
             /* Prefer the smallest DOM ancestor containing the complete action row,
              * not document.body (which would accidentally target a different turn). */
-            let root = fifth.parentElement;
+            let root = speaker.parentElement;
             while (root && root !== document.body &&
                 !row.buttons.every((button) => root.contains(button))) root = root.parentElement;
             if (!root || root === document.body || closestOrNull(root, '#' + WIDGET_ID)) continue;
@@ -1958,7 +2023,7 @@
              * turn whenever ChatGPT exposes one. This gives response tracking
              * a stable ID/text identity even when toolbar positions change
              * during scrolling, playback or dynamic rendering. */
-            const turnRoot = closestOrNull(fifth,
+            const turnRoot = closestOrNull(speaker,
                 '[data-testid*="conversation-turn"], [data-turn-id], article, [data-message-id]');
             if (turnRoot && turnRoot !== document.body) return turnRoot;
 
@@ -1976,6 +2041,118 @@
             return root;
         }
         // Avoid flooding developer logs while ChatGPT renders its action row.
+        return null;
+    }
+
+    /* Enumerate response action rows even when semantic turn markers are absent.
+     * Resolve the speaker with the same detector used for playback; this avoids
+     * freezing a copy/feedback button as the post-SEND Read Aloud target. */
+    function listAssistantActionRowTargets() {
+        const rows = [];
+        for (const button of safeQueryAll(document, 'button,[role="button"]')) {
+            if (!button || closestOrNull(button, '#' + WIDGET_ID) || !isElementLaidOut(button)) continue;
+            const rect = button.getBoundingClientRect();
+            if (rect.width < 14 || rect.width > 64 || rect.height < 14 || rect.height > 55) continue;
+            if (normalizeSpace(button.textContent || '').length > 8) continue;
+            const middle = rect.top + rect.height / 2;
+            let row = rows.find((item) => Math.abs(item.y - middle) <= 9 &&
+                Math.abs(item.left - rect.left) < 700);
+            if (!row) { row = { y: middle, left: rect.left, buttons: [] }; rows.push(row); }
+            row.buttons.push(button);
+        }
+        const found = [];
+        for (const row of rows) {
+            if (row.buttons.length < 3) continue;
+            row.buttons.sort((a,b) => a.getBoundingClientRect().left - b.getBoundingClientRect().left);
+            const button = selectReadAloudFromActionRow(row.buttons);
+            if (!button) continue;
+            let root = closestOrNull(button,
+                '[data-testid*="conversation-turn"], [data-turn-id], [data-message-id], article');
+            if (!root || root === document.body) {
+                root = button.parentElement;
+                // Find the nearest response wrapper, never blindly use body/main.
+                while (root && root.parentElement && root.parentElement !== document.body &&
+                       getAssistantResponseText(root).length < 12) {
+                    root = root.parentElement;
+                }
+            }
+            if (!root || root === document.body) continue;
+            const text = getAssistantResponseText(root);
+            if (text.length < 12) continue;
+            found.push({ root, button, text });
+        }
+        found.sort((a,b) => a.button === b.button ? 0 :
+            (a.button.compareDocumentPosition(b.button) & Node.DOCUMENT_POSITION_FOLLOWING) ? -1 : 1);
+        return found;
+    }
+
+    function findFreshPostSendActionTarget() {
+        const candidates = listAssistantActionRowTargets();
+        const oldButton = assistantResponseBaselineReadAloudButton;
+        for (let i = candidates.length - 1; i >= 0; i -= 1) {
+            const candidate = candidates[i];
+            if (assistantResponseBaselineActionButtons.has(candidate.button)) continue;
+
+            /* A response toolbar created after SEND is stronger evidence than a
+             * short/unstable wrapper text hash.  v10.0.5 could reject the real
+             * new toolbar because ChatGPT exposed only a tiny shared wrapper
+             * (the logs showed a 15-character assistant root).  Keep the text
+             * anti-replay guard only when the extracted text is substantial. */
+            const candidateTextReliable = Boolean(candidate.text && candidate.text.length >= 24);
+            if (candidateTextReliable &&
+                (candidate.text === assistantResponseBaselineText ||
+                 assistantResponseBaselineActionTexts.has(candidate.text))) continue;
+
+            // A new response must follow the old response in the DOM when both
+            // action controls are still connected. A new wrapper for an older
+            // turn must never qualify merely because its node was re-rendered.
+            if (oldButton && oldButton.isConnected && oldButton.compareDocumentPosition &&
+                !(oldButton.compareDocumentPosition(candidate.button) & Node.DOCUMENT_POSITION_FOLLOWING)) continue;
+            const descriptor = getReadAloudActionDescriptor(candidate.button);
+            if (/add to project|project source|voice chat|voice mode|microphone|dictat|recording|stop generating/i.test(descriptor)) continue;
+            return candidate;
+        }
+        return null;
+    }
+
+    /* v10.1.1: one canonical latest-response resolver.
+     * Anchor on the latest real assistant turn before inspecting any toolbar.
+     * A page-global action row is compatibility-only and may never outrank a
+     * known assistant response (prevents Conversation Mode mis-targeting). */
+    function getLatestAssistantReadAloudTarget() {
+        const root = getLatestAssistantMessageRoot();
+        if (root) {
+            const button = getFixedReadAloudSlotButton(root);
+            return { root, button: button || null, text: getAssistantResponseText(root) };
+        }
+        const candidates = listAssistantActionRowTargets();
+        return candidates.length ? candidates[candidates.length - 1] : null;
+    }
+
+    function resolveReadAloudTargetForResponse(root, preferredButton = null) {
+        if (root && preferredButton && preferredButton.isConnected !== false &&
+            (root === preferredButton || !root.contains || root.contains(preferredButton))) {
+            return { root, button: preferredButton, text: getAssistantResponseText(root) };
+        }
+
+        if (root) {
+            const localButton = getFixedReadAloudSlotButton(root);
+            if (localButton) return { root, button: localButton, text: getAssistantResponseText(root) };
+        }
+
+        const fresh = findFreshPostSendActionTarget();
+        if (fresh) return fresh;
+
+        const candidates = listAssistantActionRowTargets();
+        if (root) {
+            for (let i = candidates.length - 1; i >= 0; i -= 1) {
+                const candidate = candidates[i];
+                const related = candidate.root === root ||
+                    (candidate.root && candidate.root.contains && candidate.root.contains(root)) ||
+                    (root.contains && root.contains(candidate.root));
+                if (related) return candidate;
+            }
+        }
         return null;
     }
 
@@ -2036,13 +2213,13 @@
             if (actionRoot) addCandidate(actionRoot, true);
         }
 
-        const topRoots = roots.filter((root) =>
-            !roots.some((other) => other !== root && other.contains && other.contains(root)));
-        topRoots.sort((a, b) => {
+        const leafRoots = roots.filter((root) =>
+            !roots.some((other) => other !== root && root.contains && root.contains(other)));
+        leafRoots.sort((a, b) => {
             if (a === b) return 0;
             return (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING) ? -1 : 1;
         });
-        return topRoots;
+        return leafRoots;
     }
 
     function getLatestAssistantMessageRoot() {
@@ -2391,13 +2568,29 @@
         return false;
     }
 
-    async function clickChatGPTReadAloudMenuAction(mode, targetRoot) {
+    async function clickChatGPTReadAloudMenuAction(mode, targetRoot, verifiedButton = null) {
         const messageRoot = targetRoot || getLatestAssistantMessageRoot();
         if (!messageRoot) {
             logReadAloudDiagnostic('No assistant message root in DOM');
             return false;
         }
         logReadAloudDiagnostic('Action=' + mode + '; assistant root=' + messageRoot.tagName);
+        if (mode === 'start' && verifiedButton) {
+            if (verifiedButton.isConnected &&
+                (messageRoot === verifiedButton || !messageRoot.contains || messageRoot.contains(verifiedButton))) {
+                rememberReadAloudToggle(verifiedButton, messageRoot);
+                return clickLikeUser(verifiedButton);
+            }
+            const refreshed = resolveReadAloudTargetForResponse(messageRoot, null);
+            if (refreshed && refreshed.button && refreshed.button.isConnected !== false) {
+                verifiedButton = refreshed.button;
+                rememberReadAloudToggle(verifiedButton, refreshed.root || messageRoot);
+                logReadAloudDiagnostic('Re-resolved detached current response Read Aloud button');
+                return clickLikeUser(verifiedButton);
+            }
+            logReadAloudDiagnostic('Verified current response button disappeared; refusing stale response');
+            return false;
+        }
 
         try {
             if (typeof messageRoot.scrollIntoView === 'function') {
@@ -2432,19 +2625,17 @@
 
         await sleep(300);
 
-        /*
-         * Current ChatGPT UI: Read Aloud is the FIFTH button in the assistant
-         * action row. During playback that SAME fifth slot becomes the Stop square.
-         * Use the fixed slot before any label/tooltip/menu heuristics.
-         */
+        /* Read Aloud is selected from the current response's own action row:
+         * explicit label first; icon-only fallback uses the THIRD button.
+         * The very same control is pinned for start/stop confirmation. */
         const fixedSlotButton = getFixedReadAloudSlotButton(messageRoot);
-        logReadAloudDiagnostic('Fifth button=' + Boolean(fixedSlotButton) + '; action row buttons=' + collectAssistantBottomActionRowButtons(messageRoot).length);
+        logReadAloudDiagnostic('Read Aloud action=' + Boolean(fixedSlotButton) + '; action row buttons=' + collectAssistantBottomActionRowButtons(messageRoot).length);
 
         if (mode === 'start' && fixedSlotButton) {
             readAloudSlotIdleSignature = readAloudToggleSignature(fixedSlotButton) || readAloudSlotIdleSignature;
             rememberReadAloudToggle(fixedSlotButton, messageRoot);
             const clicked = clickLikeUser(fixedSlotButton);
-            logReadAloudDiagnostic('Clicked fifth Read Aloud button=' + clicked);
+            logReadAloudDiagnostic('Clicked current Read Aloud button=' + clicked);
             return clicked;
         }
 
@@ -2523,36 +2714,134 @@
         return false;
     }
 
-    function detectVisiblePageReadAloudStop() {
-        // v9.0.2: A geometrically matched button is NOT proof of playback.
-        // The previous fallback returned an idle action from an older answer,
-        // causing "ReadAloud already active / waiting end" without audio.
-        // Check only the newest assistant turn, with explicit Stop state or
-        // a verified transition of its own Read Aloud toggle.
-        const messageRoot = getLatestAssistantMessageRoot();
-        if (!messageRoot) return false;
-        const slot = getFixedReadAloudSlotButton(messageRoot);
-        if (slot) {
-            const descriptor = getReadAloudActionDescriptor(slot);
-            if (readAloudActionText('stop').test(descriptor)) return true;
-            if (readAloudActionText('start').test(descriptor)) return false;
+    function readAloudPlayerScope(messageRoot) {
+        const root = messageRoot || manualReadAloudTargetRoot || getLatestAssistantMessageRoot();
+        if (!root) return null;
+
+        let scope = root;
+        for (let depth = 0; depth < 3 && scope && scope.parentElement && scope.parentElement !== document.body; depth += 1) {
+            const parent = scope.parentElement;
+            const text = normalizeSpace(parent.textContent || '');
+            const hasPlayerSignal = Boolean(
+                safeQueryAll(parent, 'audio,video').length ||
+                /(?:\d{1,2}:)?\d{1,2}:\d{2}\s*\/\s*(?:\d{1,2}:)?\d{1,2}:\d{2}/.test(text) ||
+                safeQueryAll(parent, 'button,[role="button"]').some((button) =>
+                    /(?:pause|play|resume|rewind|forward|10\s*seconds|10\s*s|audio)/i.test(
+                        getReadAloudActionDescriptor(button)))
+            );
+            if (hasPlayerSignal) scope = parent;
+            else break;
         }
-        return Boolean(fixedReadAloudSlotIsActive(messageRoot));
+        return scope;
     }
 
-    async function waitForReadAloudPlaybackStart(messageRoot, idleSignature, timeoutMs) {
+    function readAloudMediaState(messageRoot) {
+        const scope = readAloudPlayerScope(messageRoot);
+        if (!scope) return 'none';
+
+        let sawMedia = false;
+        for (const media of safeQueryAll(scope, 'audio,video')) {
+            if (!media || closestOrNull(media, '#' + WIDGET_ID)) continue;
+            sawMedia = true;
+            try {
+                const duration = Number(media.duration);
+                const current = Number(media.currentTime);
+                if (media.ended || (Number.isFinite(duration) && duration > 0 &&
+                    Number.isFinite(current) && current >= duration - 0.25)) {
+                    return 'ended';
+                }
+                if (!media.paused) return 'playing';
+            } catch (error) {
+                // Fall through to the player-control inspection below.
+            }
+        }
+
+        const buttons = safeQueryAll(scope, 'button,[role="button"]')
+            .filter((button) => button && !closestOrNull(button, '#' + WIDGET_ID) && isElementLaidOut(button));
+        const descriptors = buttons.map(getReadAloudActionDescriptor);
+
+        const scopeText = normalizeSpace(scope.textContent || '');
+        const timeMatch = scopeText.match(/((?:\d{1,2}:)?\d{1,2}:\d{2})\s*\/\s*((?:\d{1,2}:)?\d{1,2}:\d{2})/);
+        const hasPlayerEvidence = Boolean(sawMedia || timeMatch);
+        if (hasPlayerEvidence && descriptors.some((value) =>
+            /(^|\b)(pause|stop\s+(?:reading|read\s*aloud|audio|playback)|arr[eê]ter\s+(?:la\s+)?lecture)(\b|$)/i.test(value))) {
+            return 'playing';
+        }
+        const toSeconds = (value) => {
+            const parts = String(value || '').split(':').map(Number);
+            if (parts.some((part) => !Number.isFinite(part))) return NaN;
+            return parts.reduce((total, part) => total * 60 + part, 0);
+        };
+        if (timeMatch) {
+            const current = toSeconds(timeMatch[1]);
+            const duration = toSeconds(timeMatch[2]);
+            if (Number.isFinite(duration) && duration > 0 &&
+                Number.isFinite(current) && current >= duration - 0.5) {
+                return 'ended';
+            }
+            if (descriptors.some((value) => /(^|\b)(play|resume|reprendre)(\b|$)/i.test(value))) {
+                return current > 0 ? 'paused' : 'ready';
+            }
+        }
+
+        return sawMedia ? 'paused' : 'none';
+    }
+
+    function findReadAloudPlayerControl(mode, messageRoot) {
+        const scope = readAloudPlayerScope(messageRoot);
+        if (!scope) return null;
+
+        const wantStop = mode === 'stop';
+        const pattern = wantStop
+            ? /(^|\b)(pause|stop\s+(?:reading|read\s*aloud|audio|playback)|arr[eê]ter\s+(?:la\s+)?lecture)(\b|$)/i
+            : /(^|\b)(play|resume|reprendre)(\b|$)/i;
+
+        for (const button of safeQueryAll(scope, 'button,[role="button"]')) {
+            if (!button || closestOrNull(button, '#' + WIDGET_ID) || !isElementLaidOut(button)) continue;
+            if (!pattern.test(getReadAloudActionDescriptor(button))) continue;
+
+            const parent = button.parentElement;
+            const evidenceText = normalizeSpace((parent && parent.textContent) || scope.textContent || '');
+            const hasMediaEvidence = Boolean(
+                safeQueryAll(scope, 'audio,video').length ||
+                /((?:\d{1,2}:)?\d{1,2}:\d{2})\s*\/\s*((?:\d{1,2}:)?\d{1,2}:\d{2})/.test(evidenceText)
+            );
+            if (hasMediaEvidence) return button;
+        }
+        return null;
+    }
+
+    function detectVisiblePageReadAloudStop() {
+        if (manualReadAloudPlaybackSessionActive && state.pageReadAloudActive) return true;
+        return readAloudMediaState(manualReadAloudTargetRoot) === 'playing';
+    }
+
+    async function waitForReadAloudPlaybackStart(messageRoot, idleSignature, timeoutMs, verifiedButton = null) {
         const startedAt = now();
         const timeout = Math.max(400, Number(timeoutMs) || 2600);
+        let playerPlayClicked = false;
 
         while (now() - startedAt < timeout) {
-            const root = getLatestAssistantMessageRoot() || messageRoot;
-            const fixedSlotButton = getFixedReadAloudSlotButton(root);
+            const mediaState = readAloudMediaState(messageRoot);
+            if (mediaState === 'playing') return true;
 
-            if (fixedSlotButton) {
-                const descriptor = getReadAloudActionDescriptor(fixedSlotButton);
-                if (readAloudActionText('stop').test(descriptor)) {
-                    return true;
+            if (!playerPlayClicked && (mediaState === 'ready' || mediaState === 'paused')) {
+                const playButton = findReadAloudPlayerControl('start', messageRoot);
+                if (playButton) {
+                    playerPlayClicked = clickLikeUser(playButton);
+                    if (playerPlayClicked) {
+                        logReadAloudDiagnostic('Response-local Read Aloud player Play clicked');
+                        await sleep(120);
+                        continue;
+                    }
                 }
+            }
+
+            const root = messageRoot;
+            const fixedSlotButton = verifiedButton || getFixedReadAloudSlotButton(root);
+            if (fixedSlotButton && fixedSlotButton.isConnected !== false) {
+                const descriptor = getReadAloudActionDescriptor(fixedSlotButton);
+                if (readAloudActionText('stop').test(descriptor)) return true;
 
                 const currentSignature = readAloudToggleSignature(fixedSlotButton);
                 if (
@@ -2563,13 +2852,6 @@
                 ) {
                     return true;
                 }
-            }
-
-            if (
-                findReadAloudActionCandidate('stop', document) ||
-                findGenericStopButton(document)
-            ) {
-                return true;
             }
 
             await sleep(120);
@@ -2618,19 +2900,44 @@
         }, 260);
     }
 
-    function watchManualReadAloudEnd(startedAt, playbackSession, messageRoot, idleSignature) {
-        /* Playback start is already confirmed. Follow only the exact Read Aloud
-         * slot that was clicked: idle speaker -> Stop -> idle speaker. */
-        let stopWasVisible = true;
+    function watchManualReadAloudEnd(startedAt, playbackSession, messageRoot, idleSignature, verifiedButton = null) {
+        let playbackEvidenceSeen = true;
         const timer = window.setInterval(() => {
             if (playbackSession !== manualReadAloudSession) {
                 window.clearInterval(timer);
                 return;
             }
 
-            const slot = getFixedReadAloudSlotButton(messageRoot);
+            const mediaState = readAloudMediaState(messageRoot);
+            if (mediaState === 'playing') {
+                playbackEvidenceSeen = true;
+                state.pageReadAloudActive = true;
+                setStatus('ReadAloud playing');
+                updateWidget();
+                return;
+            }
+            if (mediaState === 'paused') {
+                state.pageReadAloudActive = true;
+                setStatus('ReadAloud paused');
+                updateWidget();
+                return;
+            }
+            if (mediaState === 'ended' && playbackEvidenceSeen) {
+                window.clearInterval(timer);
+                manualReadAloudPlaybackSessionActive = 0;
+                state.pageReadAloudActive = false;
+                readAloudFlowInProgress = false;
+                state.pageReadAloudLastActionAt = now();
+                updateWidget();
+                logReadAloudDiagnostic('Response-local Read Aloud player reached end');
+                continueFullFlowAfterManualReadAloud('ReadAloud done / start voice');
+                return;
+            }
+
+            const slot = verifiedButton && verifiedButton.isConnected !== false
+                ? verifiedButton : getFixedReadAloudSlotButton(messageRoot);
             if (!slot) {
-                setStatus('Waiting ReadAloud button');
+                setStatus('Waiting ReadAloud player');
                 return;
             }
 
@@ -2646,66 +2953,87 @@
             );
 
             if (isStop) {
-                stopWasVisible = true;
+                playbackEvidenceSeen = true;
                 state.pageReadAloudActive = true;
                 setStatus('ReadAloud playing');
                 updateWidget();
                 return;
             }
 
-            if (stopWasVisible && isIdle && now() - startedAt > 350) {
+            if (playbackEvidenceSeen && isIdle && now() - startedAt > 650 &&
+                readAloudMediaState(messageRoot) === 'none') {
                 window.clearInterval(timer);
+                manualReadAloudPlaybackSessionActive = 0;
                 state.pageReadAloudActive = false;
                 readAloudFlowInProgress = false;
                 state.pageReadAloudLastActionAt = now();
                 updateWidget();
-                logReadAloudDiagnostic('Exact Read Aloud button returned from Stop to Read Aloud: playback finished');
+                logReadAloudDiagnostic('Exact Read Aloud control returned idle: playback finished');
                 continueFullFlowAfterManualReadAloud('ReadAloud done / start voice');
             }
         }, 180);
     }
 
-    async function startPageReadAloudPlayback(targetRoot = null) {
+    async function startPageReadAloudPlayback(targetRoot = null, verifiedButton = null) {
         /* Start is idempotent: repeated clicks NEVER move to a different message.
          * v8.12.25: never let a stale pageReadAloudActive boolean block a new
          * response. The DOM Stop state is authoritative, as in the stable
          * v8.12.18 Trigger Read Aloud path. */
-        const playbackActuallyActive = detectVisiblePageReadAloudStop();
-        if (state.pageReadAloudActive && !playbackActuallyActive) {
+        if (manualReadAloudPlaybackSessionActive) {
+            logDeveloperEvent('READ_ALOUD', 'Start ignored: pinned playback session still active');
+            return false;
+        }
+        if (state.pageReadAloudActive && !manualReadAloudPlaybackSessionActive) {
             state.pageReadAloudActive = false;
             logDeveloperEvent('READ_ALOUD', 'Cleared stale playback-active flag before Read Aloud start');
             updateWidget();
         }
-        if (manualReadAloudStartPending || playbackActuallyActive) {
-            logDeveloperEvent('READ_ALOUD', 'Manual start ignored: playback actually active');
+        if (manualReadAloudStartPending) {
+            logDeveloperEvent('READ_ALOUD', 'Manual start ignored: start already pending');
             return false;
         }
         const playbackSession = ++manualReadAloudSession;
         manualReadAloudStartPending = true;
         readAloudFlowInProgress = true;
-        /* Automatic mode must honor the verified response of this cycle.
-         * Manual mode (null target) still selects the newest assistant reply. */
+
+        /* v10.0.6: manual ReadAloud Last resolves the LAST RESPONSE ACTION ROW,
+         * not merely the last semantic/prose wrapper.  This keeps the click on
+         * the current ChatGPT third response action even when semantic turn
+         * markers are missing or a player row is rendered nearby. */
+        if (!targetRoot) {
+            const latestTarget = getLatestAssistantReadAloudTarget();
+            if (latestTarget) {
+                targetRoot = latestTarget.root || null;
+                verifiedButton = latestTarget.button || null;
+            }
+        } else if (!verifiedButton) {
+            const resolvedTarget = resolveReadAloudTargetForResponse(targetRoot, null);
+            if (resolvedTarget) {
+                targetRoot = resolvedTarget.root || targetRoot;
+                verifiedButton = resolvedTarget.button || null;
+            }
+        }
+
         manualReadAloudTargetRoot = targetRoot || getLatestAssistantMessageRoot();
-        logDeveloperEvent('READ_ALOUD', 'Manual newest semantic target=' + getAssistantMessageKey(manualReadAloudTargetRoot));
+        logDeveloperEvent('READ_ALOUD', 'Manual newest action target=' + getAssistantMessageKey(manualReadAloudTargetRoot));
         try {
         /* Manual ReadAloud Last is START-ONLY. Stop has its own dedicated button. */
         for (let attempt = 1; attempt <= 2; attempt += 1) {
             if (playbackSession !== manualReadAloudSession) return false;
-            const messageRoot = targetRoot || getLatestAssistantMessageRoot();
-            manualReadAloudTargetRoot = messageRoot;
+            const messageRoot = manualReadAloudTargetRoot;
             if (!messageRoot) {
                 logReadAloudDiagnostic('ReadAloud message not found (assistant root missing); turn=' + safeQueryAll(document, '[data-testid*="conversation-turn"]').length + '; assistant=' + safeQueryAll(document, '[data-message-author-role="assistant"]').length + '; markdown=' + safeQueryAll(document, '.markdown,.prose').length);
                 setStatus('ReadAloud message not found');
                 return false;
             }
 
-            const fixedSlotButton = getFixedReadAloudSlotButton(messageRoot);
+            const fixedSlotButton = verifiedButton || getFixedReadAloudSlotButton(messageRoot);
             const idleSignature = fixedSlotButton ? readAloudToggleSignature(fixedSlotButton) : '';
             if (idleSignature) {
                 readAloudSlotIdleSignature = idleSignature;
             }
 
-            const ok = await clickChatGPTReadAloudMenuAction('start', messageRoot);
+            const ok = await clickChatGPTReadAloudMenuAction('start', messageRoot, verifiedButton);
             if (playbackSession !== manualReadAloudSession) return false;
             if (!ok) {
                 if (attempt === 1) {
@@ -2718,21 +3046,22 @@
 
             logReadAloudDiagnostic('Start attempt=' + attempt + '; click accepted');
             setStatus(attempt === 1 ? 'Starting ReadAloud' : 'Retrying ReadAloud');
-            const started = await waitForReadAloudPlaybackStart(messageRoot, idleSignature, 2600);
+            const started = await waitForReadAloudPlaybackStart(messageRoot, idleSignature, 2600, verifiedButton);
             if (playbackSession !== manualReadAloudSession) return false;
             if (!started) {
                 state.pageReadAloudActive = false;
                 updateWidget();
-                if (attempt === 1) {
+                if (attempt === 1 && !verifiedButton) {
                     await sleep(260);
                     continue;
                 }
-                logReadAloudDiagnostic('Click did not yield Stop button; timeout');
+                logReadAloudDiagnostic('Clicked exact response but no playback confirmation; refusing double-click');
                 setStatus('ReadAloud did not start');
                 return false;
             }
 
             state.pageReadAloudActive = true;
+            manualReadAloudPlaybackSessionActive = playbackSession;
             state.pageReadAloudLastActionAt = now();
             updateWidget();
             logReadAloudDiagnostic('Stop button detected: playback started');
@@ -2740,7 +3069,7 @@
             window.setTimeout(syncPageReadAloudState, 700);
             window.setTimeout(syncPageReadAloudState, 1800);
             window.setTimeout(syncPageReadAloudState, 3600);
-            watchManualReadAloudEnd(state.pageReadAloudLastActionAt, playbackSession, messageRoot, idleSignature);
+            watchManualReadAloudEnd(state.pageReadAloudLastActionAt, playbackSession, messageRoot, idleSignature, verifiedButton);
             return true;
         }
         } finally {
@@ -2752,31 +3081,37 @@
 
     function handleReloadExtensionClick() {
         try {
-            /* v8.12.17: runtime reload invalidates the extension context but an
-             * already-open ChatGPT page can keep the old content-script world
-             * alive. Keep the background refresh flag, and add a page-native
-             * fallback timer that does not depend on the extension API after
-             * chrome.runtime.reload(). This guarantees that the current tab
-             * reloads and receives the freshly loaded unpacked extension. */
-            window.setTimeout(() => {
-                try {
-                    window.location.reload();
-                } catch (reloadError) {
-                    console.log('[CGAS Mini] page reload fallback failed:', reloadError.message);
-                }
-            }, 900);
-            chrome.storage.local.set({ 'cgas.refreshAfterReload': true }, () =>
-                chrome.runtime.sendMessage({ type: 'CGAS_RELOAD_EXTENSION' })
-            );
+            captureCurrentUiGeometry();
+            const mode = logicalUiMode();
+            const tabRestoreSaved = VOICE_UI.saveTab(state, {reloadMode: mode});
             setStatus('Reloading extension + page…');
+            saveUiGeometry()
+                .then(() => chromeStorageSet({
+                    [STORAGE_KEYS.genericReloadRestore]: tabRestoreSaved ? null : { restore: true, mode },
+                    'cgas.refreshAfterReload': true
+                }))
+                .then(() => {
+                    window.setTimeout(() => {
+                        try {
+                            window.location.reload();
+                        } catch (reloadError) {
+                            console.log('[CGAS Mini] page reload fallback failed:', reloadError.message);
+                        }
+                    }, 900);
+                    chrome.runtime.sendMessage({ type: 'CGAS_RELOAD_EXTENSION' });
+                })
+                .catch((error) => setStatus(`Reload failed: ${error.message}`));
         } catch (error) {
             setStatus(`Reload failed: ${error.message}`);
         }
     }
 
     async function sendReadAloudActivation() {
-        const nextEnabled = !state.readAloudEnabled;
-        const text = nextEnabled ? 'activation mode Read Aloud' : 'désactivation mode Read Aloud';
+        /* "Set ReadAloud Mode" is an idempotent SET action, never a toggle.
+         * Each click must request activation, including after a new chat or when
+         * the previous chat left readAloudEnabled=true in local storage.
+         * A separate Unload action may be introduced only by user request. */
+        const text = 'activation mode Read Aloud';
         const existingTextBefore = getComposerText();
         const hadExistingComposerText = Boolean(existingTextBefore && existingTextBefore.trim());
 
@@ -2790,17 +3125,17 @@
         await sleep(240);
 
         if (hadExistingComposerText) {
-            setStatus(nextEnabled ? 'READALOUD ON appended / not sent' : 'READALOUD OFF appended / not sent');
+            setStatus('READALOUD ON appended / not sent');
             return;
         }
 
-        const sent = await clickCurrentSendButton(nextEnabled ? 'READALOUD ON sent' : 'READALOUD OFF sent');
+        const sent = await clickCurrentSendButton('READALOUD ON sent');
 
         if (sent) {
-            state.readAloudEnabled = nextEnabled;
-            await saveStatePatch({ readAloudEnabled: state.readAloudEnabled });
+            state.readAloudEnabled = true;
+            await saveStatePatch({ readAloudEnabled: true });
             updateWidget();
-            setStatus(state.readAloudEnabled ? 'READALOUD ON sent' : 'READALOUD OFF sent');
+            setStatus('READALOUD ON sent');
         }
     }
 
@@ -3537,6 +3872,7 @@
             resetSilenceState();
             logDeveloperEvent('TOS', 'AutoSend ON -> Send Dictated Message');
             armNextCycleAfterSend('Send Dictated Message / waiting response');
+            startAutoScrollCycle();
             return true;
         } catch (error) {
             waitingForNewAssistantResponse = false;
@@ -3577,16 +3913,96 @@
             .some(isElementVisible);
     }
 
+    // AutoScroll is independent of the existing response and ReadAloud gates.
+    let autoScrollDone = false;
+    let autoScrollCycle = false;
+    let autoScrollTicks = 0;
+    let autoScrollStartedAt = 0;
+    let autoScrollLastLog = 0;
+    let autoScrollLastKind = '';
+
+    function autoScrollLog(kind, detail, force = false) {
+        const t = Date.now();
+        if (!force && kind === autoScrollLastKind && t - autoScrollLastLog < 1000) return;
+        autoScrollLastKind = kind;
+        autoScrollLastLog = t;
+        try { logDeveloperEvent('AUTO_SCROLL', kind + '; ' + detail); } catch (_) {}
+    }
+
+    function stopAutoScroll(reason = 'response lifecycle') {
+        const active = autoScrollCycle;
+        autoScrollCycle = false;
+        if (active) autoScrollLog('STOP', 'reason=' + reason + '; ticks=' + autoScrollTicks +
+            '; elapsedMs=' + (Date.now() - autoScrollStartedAt) + '; networkComplete=' + assistantResponseNetworkCompleted, true);
+    }
+
+    function scrollConversationBottom() {
+        if (!autoScrollCycle || autoScrollDone || !waitingForNewAssistantResponse ||
+            !assistantResponseNetworkCompleted || readAloudFlowInProgress ||
+            !state.fullFlowEnabled || normalizePlatformMode(state.platformMode) !== 'chatgpt' ||
+            isAssistantGenerating()) return;
+        if (!state.autoScrollEnabled) return;
+        autoScrollTicks++;
+        try {
+            const composer = getComposerCandidates().find(el => !el.closest('aside,nav,#' + WIDGET_ID));
+            const main = (composer && composer.closest('main,[role="main"]')) || document.querySelector('main,[role="main"]');
+            const cr = composer && composer.getBoundingClientRect();
+            const scope = main || document.body;
+            const candidates = [scope, ...scope.querySelectorAll('*')].filter(node => {
+                if (node.closest('aside,nav,#' + WIDGET_ID + ',form,[contenteditable="true"],textarea,[role="dialog"]')) return false;
+                const r = node.getBoundingClientRect();
+                if (r.width < 250 || r.height < 150 || r.bottom <= 0 || r.top >= window.innerHeight) return false;
+                if (cr && (r.right < cr.left + cr.width / 2 || r.left > cr.left + cr.width / 2)) return false;
+                if (!main && !cr) return false;
+                if (!main && r.left < 0) return false;
+                return /^(auto|scroll|overlay)$/.test(getComputedStyle(node).overflowY) && node.scrollHeight > node.clientHeight + 1;
+            });
+            candidates.sort((a,b) => {
+                const score = n => { const r = n.getBoundingClientRect(); return r.height * r.width; };
+                return score(b) - score(a);
+            });
+            const node = candidates[0];
+            if (!node) { autoScrollLog('NO_CONTAINER', 'main=' + Boolean(main) + '; composer=' + Boolean(composer)); return; }
+            const before = node.scrollTop;
+            node.scrollTo({top: node.scrollHeight, behavior: 'instant'});
+            const remaining = node.scrollHeight - node.clientHeight - node.scrollTop;
+            autoScrollDone = remaining <= 2;
+            autoScrollLog('SCROLL', 'container=' + node.tagName + '; id=' + (node.id || '-') + '; testid=' + (node.getAttribute('data-testid') || '-') + '; candidates=' + candidates.length + '; before=' + before + '; after=' + node.scrollTop + '; height=' + node.scrollHeight + '; client=' + node.clientHeight + '; remaining=' + remaining + '; bottom=' + autoScrollDone, true);
+        } catch (error) { autoScrollLog('ERROR', String(error)); }
+    }
+
+    function startAutoScrollCycle() {
+        if (!state.fullFlowEnabled || normalizePlatformMode(state.platformMode) !== 'chatgpt' || autoScrollCycle) return;
+        autoScrollCycle = true;
+        autoScrollDone = false;
+        autoScrollTicks = 0;
+        autoScrollStartedAt = Date.now();
+        autoScrollLog('START', 'enabled=' + state.autoScrollEnabled + '; mode=final-only', true);
+    }
+
+    async function toggleAutoScroll() {
+        state.autoScrollEnabled = !state.autoScrollEnabled;
+        autoScrollLog('TOGGLE', 'enabled=' + state.autoScrollEnabled + '; active=' + autoScrollCycle, true);
+        updateWidget();
+        await saveStatePatch({autoScrollEnabled: state.autoScrollEnabled});
+    }
+
     function resetAssistantResponseWait() {
+        stopAutoScroll('response reset');
         assistantResponseWaitStartedAt = 0;
         assistantResponseNetworkStarted = false;
         assistantResponseNetworkCompleted = false;
         assistantResponseNetworkCompletedAt = 0;
         assistantResponseTargetRoot = null;
         assistantResponseMissingTargetLogged = false;
+        assistantResponseBaselineRoot = null;
         assistantResponseBaselineKey = '';
         assistantResponseBaselineText = '';
         assistantResponseBaselineReadAloudButton = null;
+        assistantResponseBaselineActionButtons = new Set();
+        assistantResponseBaselineActionTexts = new Set();
+        assistantResponseTargetButton = null;
+        assistantResponseFailureAt = 0;
         assistantResponsePerformanceStart = 0;
     }
 
@@ -3597,10 +4013,19 @@
         const previousRoot = getLatestAssistantMessageRoot();
         const previousKey = getAssistantMessageKey(previousRoot);
         const previousText = getAssistantResponseText(previousRoot);
+        const previousActionRows = listAssistantActionRowTargets();
         resetAssistantResponseWait();
+        assistantResponseBaselineRoot = previousRoot;
         assistantResponseBaselineKey = previousKey;
         assistantResponseBaselineText = previousText;
-        assistantResponseBaselineReadAloudButton = previousRoot ? getFixedReadAloudSlotButton(previousRoot) : null;
+        assistantResponseBaselineActionButtons = new Set(previousActionRows.map((row) => row.button));
+        assistantResponseBaselineActionTexts = new Set([
+            ...previousActionRows.map((row) => row.text),
+            ...getAssistantMessageRoots().map((root) => getAssistantResponseText(root))
+        ].filter(Boolean));
+        const lastRow = previousActionRows[previousActionRows.length - 1];
+        assistantResponseBaselineReadAloudButton = lastRow ? lastRow.button :
+            (previousRoot ? getFixedReadAloudSlotButton(previousRoot) : null);
         triggerReadAloudFailureLatched = false;
         waitingForNewAssistantResponse = true;
         responsePipelineActive = true;
@@ -3705,7 +4130,10 @@
             }
 
             if (assistantResponseWaitStartedAt && eventAt && eventAt + 1500 < assistantResponseWaitStartedAt) return;
-            if (detail.phase === 'start') markAssistantConversationNetworkPhase('start', 'MAIN fetch');
+            if (detail.phase === 'start') {
+                markAssistantConversationNetworkPhase('start', 'MAIN fetch');
+                if (state.sendEnabled && waitingForNewAssistantResponse && !autoScrollCycle) startAutoScrollCycle();
+            }
             if (detail.phase === 'complete') markAssistantConversationNetworkPhase('complete', 'MAIN fetch');
         });
 
@@ -3748,6 +4176,8 @@
      * and exposes an actual idle Read Aloud control. Never accept the old
      * assistant baseline simply because the network request has finished. */
     function findCurrentAssistantAfterLatestUser() {
+        /* v10.1.1: identify the current assistant response before resolving
+         * its controls. Global action rows are fallback-only. */
         const users = safeQueryAll(document,
             '[data-message-author-role="user"], [data-testid="user-message"]');
         const lastUserNode = users[users.length - 1] || null;
@@ -3777,7 +4207,11 @@
             /* A different wrapper around the OLD message is not a new answer.
              * Require different actual response text when a baseline exists. */
             if (assistantResponseBaselineText && text === assistantResponseBaselineText) return false;
+            if (assistantResponseBaselineActionTexts.has(text)) return false;
             if (!assistantResponseBaselineText && assistantResponseBaselineKey && key === assistantResponseBaselineKey) return false;
+            const baseline = assistantResponseBaselineRoot;
+            if (baseline && baseline !== root && baseline.isConnected && baseline.compareDocumentPosition &&
+                !(baseline.compareDocumentPosition(root) & Node.DOCUMENT_POSITION_FOLLOWING)) return false;
             return true;
         };
         /* If an article contains the latest USER but we cannot locate any
@@ -3792,6 +4226,13 @@
         const roots = getAssistantMessageRoots();
         for (let i = roots.length - 1; i >= 0; i -= 1) {
             if (changedSinceSend(roots[i]) && afterUser(roots[i])) return roots[i];
+        }
+
+        /* Compatibility fallback only after semantic turns failed. */
+        const newActionTarget = findFreshPostSendActionTarget();
+        if (newActionTarget && changedSinceSend(newActionTarget.root) && afterUser(newActionTarget.root)) {
+            assistantResponseTargetButton = newActionTarget.button;
+            return newActionTarget.root;
         }
 
         /* The current reply may be represented only by its newest action row
@@ -3823,6 +4264,23 @@
         return null;
     }
 
+    function failMissingCurrentAssistantAfterDeadline() {
+        if (!assistantResponseNetworkCompleted ||
+            now() - assistantResponseNetworkCompletedAt <= 16000) return false;
+        stopAutoScroll('response target deadline');
+        triggerReadAloudFailureLatched = true;
+        waitingForNewAssistantResponse = false;
+        responsePipelineActive = false;
+        readAloudFlowInProgress = false;
+        autoStartArmed = false;
+        cycleDone = true;
+        waitingUserInputAfterResponse = true;
+        assistantResponseFailureAt = now();
+        setStatus('ERROR: current assistant not found / PROMPT');
+        logDeveloperEvent('ASSISTANT', 'Current response not identified by deadline; refusing prior answer and refusing automated replay');
+        return true;
+    }
+
     function isNewAssistantResponseComplete() {
         if (!waitingForNewAssistantResponse) return false;
 
@@ -3842,14 +4300,19 @@
             return false;
         }
 
+        scrollConversationBottom();
         const defaultRoot = getLatestAssistantMessageRoot();
-        const currentSemanticRoot = state.triggerReadAloudEnabled
-            ? findCurrentAssistantAfterLatestUser() : null;
-        const root = state.triggerReadAloudEnabled ? currentSemanticRoot : defaultRoot;
+        const currentSemanticRoot = findCurrentAssistantAfterLatestUser();
+        /* Trigger Read Aloud must never fall back to the previous assistant. */
+        const root = state.triggerReadAloudEnabled
+            ? currentSemanticRoot
+            : (currentSemanticRoot || defaultRoot);
         if (!root) {
+            if (state.triggerReadAloudEnabled && failMissingCurrentAssistantAfterDeadline()) return false;
             if (!state.triggerReadAloudEnabled &&
                 now() - assistantResponseNetworkCompletedAt >= 1800 &&
                 !isAssistantGenerating()) {
+                stopAutoScroll('response complete / ReadAloud OFF');
                 waitingForNewAssistantResponse = false;
                 logDeveloperEvent('ASSISTANT', 'Network response settled; assistant root missing; ReadAloud OFF bypass');
                 return true;
@@ -3885,11 +4348,13 @@
             if (!state.triggerReadAloudEnabled &&
                 now() - assistantResponseNetworkCompletedAt >= 1800 &&
                 !isAssistantGenerating()) {
+                stopAutoScroll('response complete / ReadAloud OFF');
                 waitingForNewAssistantResponse = false;
                 assistantResponseTargetRoot = root;
                 logDeveloperEvent('ASSISTANT', 'Network response settled; stale assistant DOM identity bypassed with ReadAloud OFF');
                 return true;
             }
+            if (state.triggerReadAloudEnabled && failMissingCurrentAssistantAfterDeadline()) return false;
             setStatus('Waiting NEW assistant response');
             return false;
         }
@@ -3897,20 +4362,28 @@
             !isAssistantGenerating() &&
             now() - assistantResponseNetworkCompletedAt >= 1800) {
             assistantResponseTargetRoot = root;
+            stopAutoScroll('response complete / ReadAloud OFF');
             waitingForNewAssistantResponse = false;
             logDeveloperEvent('ASSISTANT', 'Response settled; ReadAloud OFF does not require toolbar');
             return true;
         }
-        if (!isLastAssistantReadAloudReadySignalAvailable(root)) {
-            setStatus('Writing / waiting Read Aloud button');
-            return false;
-        }
-
+        /* v10.0.6: response completion and Read Aloud readiness are separate
+         * gates.  The response is complete when the NEW post-SEND answer has
+         * settled; the Read Aloud control may appear a moment later and is
+         * resolved by the dedicated trigger gate.  Requiring the toolbar here
+         * caused permanent "Waiting assistant response" / "Waiting current
+         * assistant message" states on current ChatGPT. */
         assistantResponseTargetRoot = root;
+        if (state.triggerReadAloudEnabled) {
+            const resolvedTarget = resolveReadAloudTargetForResponse(root, assistantResponseTargetButton);
+            assistantResponseTargetButton = resolvedTarget ? resolvedTarget.button : null;
+            if (resolvedTarget && resolvedTarget.root) assistantResponseTargetRoot = resolvedTarget.root;
+        }
+        stopAutoScroll('response complete / before ReadAloud');
         waitingForNewAssistantResponse = false;
         logDeveloperEvent('ASSISTANT', currentSemanticRoot && currentSemanticRoot !== defaultRoot
             ? 'Writing complete; NEW semantic assistant after user found; response pinned'
-            : 'Writing complete; current Read Aloud control available; response pinned');
+            : 'Writing complete; NEW assistant response settled; Read Aloud gate follows');
         return true;
     }
 
@@ -3927,11 +4400,24 @@
             return false;
         }
 
-        /* A pinned root may already be the penultimate assistant response.
-         * Resolve the newest DOM turn at the moment the trigger fires. */
-        const pinnedRoot = assistantResponseTargetRoot;
-        const messageRoot = pinnedRoot && pinnedRoot.isConnected !== false
-            ? pinnedRoot : findCurrentAssistantAfterLatestUser();
+        /* Resolve the exact post-SEND response toolbar at trigger time.  The
+         * response root can remain valid while ChatGPT replaces/reparents its
+         * toolbar, so a detached cached button is re-resolved inside the same
+         * response before failing. */
+        let pinnedRoot = assistantResponseTargetRoot;
+        if (!pinnedRoot || pinnedRoot.isConnected === false) {
+            pinnedRoot = findCurrentAssistantAfterLatestUser();
+        }
+        let pinnedButton = assistantResponseTargetButton;
+        let resolvedTarget = resolveReadAloudTargetForResponse(pinnedRoot, pinnedButton);
+        if (resolvedTarget) {
+            pinnedRoot = resolvedTarget.root || pinnedRoot;
+            pinnedButton = resolvedTarget.button || null;
+            assistantResponseTargetRoot = pinnedRoot;
+            assistantResponseTargetButton = pinnedButton;
+        }
+        const messageRoot = pinnedRoot;
+
         if (!messageRoot) {
             setStatus('Waiting current assistant response');
             return false;
@@ -3940,8 +4426,8 @@
             setStatus('Waiting newest assistant response');
             return false;
         }
-        if (!isLastAssistantReadAloudReadySignalAvailable(messageRoot)) {
-            setStatus('Waiting ReadAloud');
+        if (!pinnedButton || pinnedButton.isConnected === false) {
+            setStatus('Waiting ReadAloud button');
             return false;
         }
 
@@ -3960,7 +4446,7 @@
         autoStartArmed = false;
         readAloudFlowInProgress = true;
         logDeveloperEvent('ASSISTANT', 'Response complete; calling manual ReadAloud Last routine');
-        const started = await startPageReadAloudPlayback(messageRoot);
+        const started = await startPageReadAloudPlayback(messageRoot, pinnedButton);
         if (!started) {
             /* One failed Read Aloud attempt ends this response's automatic
              * flow. Do not re-arm Dictate or re-trigger the same toolbar every
@@ -4374,6 +4860,7 @@
                 lastSentHash = textHash;
                 lastSendAt = now();
                 armNextCycleAfterSend('Sent / waiting response');
+                startAutoScrollCycle();
             } catch (error) {
                 await forceCycleOff('Send failed');
                 console.log('[CGAS Mini] send failed:', error.message);
@@ -4418,6 +4905,7 @@
 
     async function stopPageReadAloudPlayback(statusMessage) {
         ++manualReadAloudSession;
+        manualReadAloudPlaybackSessionActive = 0;
         manualReadAloudStartPending = false;
         const pinned = lastReadAloudToggleButton && lastReadAloudToggleButton.isConnected
             ? lastReadAloudToggleButton : null;
@@ -4429,7 +4917,9 @@
              pinnedSignature !== lastReadAloudToggleIdleSignature &&
              !readAloudActionText('start').test(pinnedDescriptor))));
         let ok = false;
-        if (pinnedIsStop) ok = clickLikeUser(pinned);
+        const playerStop = findReadAloudPlayerControl('stop', manualReadAloudTargetRoot);
+        if (playerStop) ok = clickLikeUser(playerStop);
+        if (!ok && pinnedIsStop) ok = clickLikeUser(pinned);
         if (!ok && lastReadAloudToggleMessageKey) {
             const roots = safeQueryAll(document,
                 '[data-testid*="conversation-turn"], [data-message-author-role="assistant"]');
@@ -4710,6 +5200,7 @@
                     draftTranscriptPending = false;
                     logDeveloperEvent('AUTOSEND', 'Retained transcript sent immediately; characters=' + retainedText.length);
                     armNextCycleAfterSend('Retained transcript sent / waiting response');
+                    startAutoScrollCycle();
                     return;
                 }
                 waitingForNewAssistantResponse = false;
@@ -4846,85 +5337,62 @@
     }
 
     function currentWidgetMode() {
-        if (state.minimized) return 'button';
-        if (state.maximized) return 'maxi';
-        return 'mini';
+        const logical = logicalUiMode();
+        if (logical === 'button') return 'button';
+        if (logical === 'mini') return 'mini';
+        return 'maxi';
+    }
+
+    async function setLogicalDisplayMode(nextMode) {
+        if (!UI_MODE_ORDER.includes(nextMode)) return;
+        if (widget) {
+            captureCurrentUiGeometry();
+            await saveUiGeometry();
+        }
+        applyLogicalUiMode(nextMode);
+        const geometry = modeGeometry(nextMode);
+        state.left = geometry.left;
+        state.top = geometry.top;
+        await saveStatePatch({
+            minimized: state.minimized,
+            maximized: state.maximized,
+            dev: state.dev
+        });
+        VOICE_UI.saveTab(state);
+        updateWidget();
+        setStatus(nextMode === 'maxiDev' ? 'DEVELOPER MODE'
+            : nextMode === 'maxiUser' ? 'USER MODE'
+            : (state.fullFlowEnabled ? 'FULL FLOW YES' : 'Ready'));
     }
 
     async function setDevMode(nextDev) {
-        state.dev = Boolean(nextDev);
-        await saveStatePatch({ dev: state.dev });
-        updateWidget();
-        setStatus(state.dev ? 'DEVELOPER MODE' : 'USER MODE');
+        await setLogicalDisplayMode(nextDev ? 'maxiDev' : 'maxiUser');
     }
 
     async function setMinimized(nextMinimized) {
-        state.minimized = Boolean(nextMinimized);
-        if (state.minimized) state.maximized = false;
-        await saveStatePatch({ minimized: state.minimized, maximized: state.maximized });
-        updateWidget();
+        await setLogicalDisplayMode(nextMinimized ? 'button' : 'mini');
     }
 
     async function setMaximized(nextMaximized) {
-        state.maximized = Boolean(nextMaximized);
-        if (state.maximized) state.minimized = false;
-        await saveStatePatch({ minimized: state.minimized, maximized: state.maximized });
-        updateWidget();
-        setStatus(state.maximized ? 'MAXI mode' : (state.fullFlowEnabled ? 'FULL FLOW YES' : 'Ready'));
+        await setLogicalDisplayMode(nextMaximized ? 'maxiUser' : 'mini');
     }
 
     async function setMiniMode() {
-        state.minimized = false;
-        state.maximized = false;
-        await saveStatePatch({ minimized: false, maximized: false });
-        updateWidget();
-        setStatus(state.fullFlowEnabled ? 'FULL FLOW YES' : 'Ready');
+        await setLogicalDisplayMode('mini');
     }
 
     async function modeDown() {
-        if (state.maximized) {
-            await setMiniMode();
-            return;
-        }
-        if (!state.minimized) {
-            await setMinimized(true);
-        }
+        const previous = previousLogicalUiMode(logicalUiMode());
+        if (previous) await setLogicalDisplayMode(previous);
     }
 
     async function modeUp() {
-        if (state.minimized) {
-            await setMiniMode();
-            return;
-        }
-        if (!state.maximized) {
-            await setMaximized(true);
-        }
+        const next = nextLogicalUiMode(logicalUiMode());
+        if (next) await setLogicalDisplayMode(next);
     }
 
     function handleToggleClick() {
-        if (!state.minimized) {
-            toggleFullFlowEnabled();
-            return;
-        }
-        if (miniToggleClickTimer) {
-            window.clearTimeout(miniToggleClickTimer);
-            miniToggleClickTimer = 0;
-        }
-        miniToggleClickTimer = window.setTimeout(() => {
-            miniToggleClickTimer = 0;
-            toggleFullFlowEnabled();
-        }, 230);
-    }
-
-    function handleMiniDoubleClick(event) {
-        if (!state.minimized) return;
-        if (miniToggleClickTimer) {
-            window.clearTimeout(miniToggleClickTimer);
-            miniToggleClickTimer = 0;
-        }
-        event.preventDefault();
-        event.stopPropagation();
-        setMiniMode();
+        toggleFullFlowEnabled();
     }
 
     function createResizeHandle(direction) {
@@ -5009,12 +5477,15 @@
 
     function buildDevSnapshot() {
         return [
-            'mode=' + currentWidgetMode(),
+            'mode=' + logicalUiMode(),
             'version=' + VERSION,
             'platform=' + state.platformMode,
             'fullFlow=' + state.fullFlowEnabled,
             'newTranscriptionTOS=' + state.enabled,
             'autoSend=' + state.sendEnabled,
+            'autoScroll=' + state.autoScrollEnabled,
+            'autoScrollCycle=' + autoScrollCycle,
+            'autoScrollTicks=' + autoScrollTicks,
             'triggerReadAloud=' + state.triggerReadAloudEnabled,
             'readAloudMode=' + state.readAloudEnabled,
             'pageReadAloudActive=' + state.pageReadAloudActive,
@@ -5058,38 +5529,26 @@
         const controlsRow = document.createElement('div');
         controlsRow.className = 'cgas-controls-row';
 
-        const devToggle = makeButton('Dev', 'cgas-head-btn cgas-dev-toggle', async () => {
-            await setDevMode(!state.dev);
-        });
-        devToggle.id = 'cgas-dev-toggle';
-        controlsRow.appendChild(devToggle);
-
-        const reloadButton = makeButton('Reload Ext', 'cgas-head-btn cgas-reload', handleReloadExtensionClick);
+        const reloadButton = makeButton('Reload X', 'cgas-head-btn cgas-reload', handleReloadExtensionClick);
         reloadButton.id = 'cgas-mini-reload-ext';
-        reloadButton.title = 'Developer reload: reload unpacked extension from disk, then refresh AI tabs';
+        reloadButton.title = 'Reload extension from disk, refresh supported AI tabs, then restore this UI level and geometry';
         controlsRow.appendChild(reloadButton);
-
-        const upButton = makeButton('‹', 'cgas-head-btn cgas-mode-up', modeUp);
-        upButton.id = 'cgas-mini-maximize';
-        upButton.title = 'Button → Mini → Maxi';
-        controlsRow.appendChild(upButton);
-
-        const maxiButton = makeButton('Maxi', 'cgas-head-btn cgas-maxi-direct', async () => setMaximized(true));
-        maxiButton.id = 'cgas-maxi-direct';
-        controlsRow.appendChild(maxiButton);
-
-        const miniButtonDirect = makeButton('Mini', 'cgas-head-btn cgas-mini-direct', setMiniMode);
-        miniButtonDirect.id = 'cgas-mini-direct';
-        controlsRow.appendChild(miniButtonDirect);
 
         const spacer = document.createElement('span');
         spacer.className = 'cgas-spacer';
         controlsRow.appendChild(spacer);
 
-        const downButton = makeButton('•', 'cgas-head-btn cgas-mode-down', modeDown);
+        const nav = document.createElement('div');
+        nav.className = 'noxoz-ui-nav';
+        const downButton = makeButton('<', 'noxoz-ui-arrow cgas-mode-down', modeDown);
         downButton.id = 'cgas-mini-minimize';
-        downButton.title = 'Maxi → Mini → Button';
-        controlsRow.appendChild(downButton);
+        downButton.title = 'Previous display level';
+        nav.appendChild(downButton);
+        const upButton = makeButton('>', 'noxoz-ui-arrow cgas-mode-up', modeUp);
+        upButton.id = 'cgas-mini-maximize';
+        upButton.title = 'Next display level';
+        nav.appendChild(upButton);
+        controlsRow.appendChild(nav);
 
         header.appendChild(controlsRow);
         widget.appendChild(header);
@@ -5100,9 +5559,17 @@
         status.textContent = 'FULL FLOW NO';
         widget.appendChild(status);
 
+        const buttonShell = document.createElement('div');
+        buttonShell.className = 'cgas-button-shell';
+        buttonShell.dataset.drag = 'true';
         const fullFlowToggle = makeButton('NOT ACTIVATED', 'cgas-main-toggle', handleToggleClick);
         fullFlowToggle.id = 'cgas-mini-toggle';
-        widget.appendChild(fullFlowToggle);
+        buttonShell.appendChild(fullFlowToggle);
+        const buttonExpand = makeButton('>', 'noxoz-ui-arrow cgas-button-exp', modeUp);
+        buttonExpand.id = 'cgas-button-expand';
+        buttonExpand.title = 'BUTTON → MINI';
+        buttonShell.appendChild(buttonExpand);
+        widget.appendChild(buttonShell);
 
         const tosToggle = makeButton('New Transcription + TOS', 'cgas-action cgas-mini-tos-toggle', toggleEnabled);
         tosToggle.id = 'cgas-mini-tos-toggle';
@@ -5113,6 +5580,11 @@
         sendToggle.id = 'cgas-mini-send-toggle';
         sendToggle.title = 'Toggle automatic Send after voice transcription';
         widget.appendChild(sendToggle);
+
+        const autoScrollButton = makeButton('AutoScroll', 'cgas-action', toggleAutoScroll);
+        autoScrollButton.id = 'cgas-mini-auto-scroll';
+        autoScrollButton.title = 'Scroll conversation to bottom after response completion';
+        widget.appendChild(autoScrollButton);
 
         const triggerReadAloudButton = makeButton('Trigger ReadAloud', 'cgas-action cgas-mini-trigger-readaloud', toggleTriggerReadAloudEnabled);
         triggerReadAloudButton.id = 'cgas-mini-trigger-readaloud';
@@ -5176,7 +5648,7 @@
 
         const readAloudModeButton = makeButton('Set ReadAloud Mode', 'cgas-action cgas-mini-readaloud', sendReadAloudActivation);
         readAloudModeButton.id = 'cgas-mini-readaloud';
-        readAloudModeButton.title = 'Send activation/deactivation mode Read Aloud to the current chat';
+        readAloudModeButton.title = 'Send activation mode Read Aloud to the current chat';
         readAloudGroup.appendChild(readAloudModeButton);
 
         const readAloudManualRow = document.createElement('div');
@@ -5237,13 +5709,131 @@
         devPanel.appendChild(devLogs);
         widget.appendChild(devPanel);
 
-        ['n','e','s','w','ne','nw','se','sw'].forEach((dir) => widget.appendChild(createResizeHandle(dir)));
-
         document.documentElement.appendChild(widget);
-        setupDrag(header, widget);
-        setupResize(widget);
-        widget.addEventListener('dblclick', handleMiniDoubleClick, true);
+        voiceUi = VOICE_UI.mount(widget, state, {
+            modeDown, modeUp, setDev: setDevMode, reload: handleReloadExtensionClick,
+            clearLog: clearDeveloperLog, copyLog: copyDeveloperLog, exportLog: exportDeveloperLog,
+            savePreferences: saveUiPreferences,
+            clickSuppressed: () => now() < suppressClickUntil,
+            geometry: {
+                mode: logicalUiMode,
+                clampSize: size => clampWidgetSize(size.width, size.height),
+                applyPosition: applyGenericPosition,
+                applyResizeBox: (left, top, width, height) => {
+                    const size = clampWidgetSize(width, height);
+                    Object.assign(modeGeometry(logicalUiMode()), size);
+                    widget.style.width = size.width + 'px';
+                    widget.style.height = size.height + 'px';
+                    applyGenericPosition({left, top});
+                },
+                saveCurrentPosition: () => captureCurrentUiGeometry(),
+                saveCurrentSize: () => captureCurrentUiGeometry(true),
+                saveState: async () => { await saveUiGeometry(); await saveUiPreferences(); },
+                setSplit: value => { state.developerSplit = value; },
+                suppressClick: () => { suppressClickUntil = now() + 320; }
+            }
+        }, VERSION);
+        window.addEventListener('resize', () => {
+            if (!widget || !state.visible) return;
+            applyModeGeometry();
+            captureCurrentUiGeometry();
+            saveUiGeometry();
+        });
         updateWidget();
+    }
+
+    async function saveUiPreferences() {
+        VOICE_UI.saveTab(state);
+        await chromeStorageSet({[STORAGE_KEYS.alwaysVisible]:state.alwaysVisible, [STORAGE_KEYS.developerSplit]:state.developerSplit});
+    }
+
+    function applyGenericPosition(position) {
+        const pos = GENERIC_UI.clampPosition(position, widget.offsetWidth, widget.offsetHeight, window.innerWidth, window.innerHeight);
+        const geometry = modeGeometry(logicalUiMode());
+        geometry.left = Math.round(pos.left); geometry.top = Math.round(pos.top);
+        state.left = geometry.left; state.top = geometry.top;
+        widget.style.left = geometry.left + 'px'; widget.style.top = geometry.top + 'px';
+        widget.style.right = 'auto'; widget.style.bottom = 'auto';
+    }
+
+    function captureCurrentUiGeometry(captureSize = false) {
+        if (!widget || !state.visible) return;
+        const mode = logicalUiMode();
+        const geometry = modeGeometry(mode);
+        const rect = widget.getBoundingClientRect();
+        geometry.left = Math.round(rect.left);
+        geometry.top = Math.round(rect.top);
+        if (captureSize && mode !== 'button') {
+            geometry.width = Math.round(rect.width);
+            geometry.height = Math.round(rect.height);
+        }
+        state.left = geometry.left;
+        state.top = geometry.top;
+    }
+
+    function clampWidgetSize(width, height, mode = logicalUiMode()) {
+        return GENERIC_UI.clampSize(mode, {width, height}, window.innerWidth, window.innerHeight);
+    }
+
+    function applyModeSize() {
+        if (!widget) return;
+        const mode = logicalUiMode();
+        const geometry = modeGeometry(mode);
+        if (mode === 'button') {
+            widget.style.width = '';
+            widget.style.height = '';
+            return;
+        }
+        if (geometry.width && geometry.height) {
+            const size = clampWidgetSize(geometry.width, geometry.height, mode);
+            widget.style.width = size.width + 'px';
+            widget.style.height = size.height + 'px';
+            return;
+        }
+        if (mode === 'mini') {
+            widget.style.width = UI_MINI_ESTABLISHED_WIDTH + 'px';
+            widget.style.height = '';
+            return;
+        }
+        const defaultSize = GENERIC_UI && typeof GENERIC_UI.defaultSize === 'function'
+            ? GENERIC_UI.defaultSize(mode, window.innerWidth, window.innerHeight)
+            : {
+                width: mode === 'maxiDev' ? 314 : 274,
+                height: Math.max(260, window.innerHeight - 16)
+            };
+        widget.style.width = Math.round(defaultSize.width) + 'px';
+        widget.style.height = Math.round(defaultSize.height) + 'px';
+    }
+
+    function applyModeGeometry() {
+        if (!widget || !state.visible) return;
+        const mode = logicalUiMode();
+        applyModeSize();
+        const geometry = modeGeometry(mode);
+        const safe = Number(GENERIC_UI_CONFIG.safeMargin || 8);
+        const width = widget.offsetWidth || (mode === 'button' ? 62 : (mode === 'mini' ? UI_MINI_ESTABLISHED_WIDTH : 274));
+        const height = widget.offsetHeight || 44;
+        let pos;
+        if (geometry.left !== null && geometry.top !== null) {
+            pos = GENERIC_UI && typeof GENERIC_UI.clampPosition === 'function'
+                ? GENERIC_UI.clampPosition(geometry, width, height, window.innerWidth, window.innerHeight)
+                : {
+                    left: Math.max(safe, Math.min(geometry.left, window.innerWidth - width - safe)),
+                    top: Math.max(safe, Math.min(geometry.top, window.innerHeight - height - safe))
+                };
+        } else {
+            pos = GENERIC_UI && typeof GENERIC_UI.defaultPosition === 'function'
+                ? GENERIC_UI.defaultPosition(width, height, window.innerWidth, window.innerHeight)
+                : { left: safe, top: Math.max(safe, window.innerHeight - height - safe) };
+        }
+        geometry.left = Math.round(pos.left);
+        geometry.top = Math.round(pos.top);
+        widget.style.left = geometry.left + 'px';
+        widget.style.top = geometry.top + 'px';
+        widget.style.right = 'auto';
+        widget.style.bottom = 'auto';
+        state.left = geometry.left;
+        state.top = geometry.top;
     }
 
     function setupDrag(handle, target) {
@@ -5253,12 +5843,10 @@
         let startY = 0;
 
         handle.addEventListener('mousedown', (event) => {
-            if (event.button !== 0) {
-                return;
-            }
-            if (closestOrNull(event.target, 'button') && !target.classList.contains('cgas-mini-minimized')) {
-                return;
-            }
+            if (event.button !== 0) return;
+            const dragRegion = closestOrNull(event.target, '[data-drag="true"]');
+            if (!dragRegion || !target.contains(dragRegion)) return;
+            if (closestOrNull(event.target, 'button')) return;
             dragging = true;
             dragMoved = false;
             const rect = target.getBoundingClientRect();
@@ -5270,36 +5858,35 @@
         }, true);
 
         window.addEventListener('mousemove', (event) => {
-            if (!dragging) {
-                return;
-            }
-            if (Math.abs(event.clientX - startX) > 3 || Math.abs(event.clientY - startY) > 3) {
-                dragMoved = true;
-            }
-            const maxLeft = Math.max(0, window.innerWidth - target.offsetWidth - 4);
-            const maxTop = Math.max(0, window.innerHeight - target.offsetHeight - 4);
-            const left = Math.min(maxLeft, Math.max(4, event.clientX - offsetX));
-            const top = Math.min(maxTop, Math.max(4, event.clientY - offsetY));
+            if (!dragging) return;
+            if (Math.abs(event.clientX - startX) > 3 || Math.abs(event.clientY - startY) > 3) dragMoved = true;
+            const safe = Number(GENERIC_UI_CONFIG.safeMargin || 8);
+            const maxLeft = Math.max(safe, window.innerWidth - target.offsetWidth - safe);
+            const maxTop = Math.max(safe, window.innerHeight - target.offsetHeight - safe);
+            const left = Math.min(maxLeft, Math.max(safe, event.clientX - offsetX));
+            const top = Math.min(maxTop, Math.max(safe, event.clientY - offsetY));
             target.style.left = left + 'px';
             target.style.top = top + 'px';
             target.style.right = 'auto';
             target.style.bottom = 'auto';
-            state.left = left;
-            state.top = top;
+            const geometry = modeGeometry(logicalUiMode());
+            geometry.left = Math.round(left);
+            geometry.top = Math.round(top);
+            state.left = geometry.left;
+            state.top = geometry.top;
             event.preventDefault();
         }, true);
 
-        window.addEventListener('mouseup', (event) => {
-            if (!dragging) {
-                return;
-            }
+        window.addEventListener('mouseup', async (event) => {
+            if (!dragging) return;
             dragging = false;
             if (dragMoved) {
                 suppressClickUntil = now() + 320;
                 event.preventDefault();
                 event.stopPropagation();
             }
-            saveStatePatch({ left: state.left, top: state.top });
+            captureCurrentUiGeometry();
+            await saveUiGeometry();
         }, true);
 
         target.addEventListener('click', (event) => {
@@ -5310,43 +5897,18 @@
         }, true);
     }
 
-    function clampWidgetSize(width, height) {
-        const minWidth = state.dev ? 300 : 248;
-        const maxWidth = Math.max(minWidth, window.innerWidth - 16);
-        const minHeight = 260;
-        const maxHeight = Math.max(minHeight, window.innerHeight - 16);
-        return {
-            width: Math.min(maxWidth, Math.max(minWidth, Math.round(width))),
-            height: Math.min(maxHeight, Math.max(minHeight, Math.round(height)))
-        };
-    }
-
-    function applyModeSize() {
-        if (!widget) return;
-        if (currentWidgetMode() !== 'maxi') {
-            widget.style.width = '';
-            widget.style.height = '';
-            return;
-        }
-        const defaultWidth = state.dev ? 552 : 274;
-        const requestedWidth = state.maxiWidth > 0 ? state.maxiWidth : defaultWidth;
-        const requestedHeight = state.maxiHeight > 0 ? state.maxiHeight : Math.max(260, widget.scrollHeight || 0);
-        const size = clampWidgetSize(requestedWidth, requestedHeight);
-        widget.style.width = size.width + 'px';
-        if (state.maxiHeight > 0) widget.style.height = size.height + 'px';
-        else widget.style.height = '';
-    }
-
     function setupResize(target) {
         target.addEventListener('pointerdown', (event) => {
-            if (currentWidgetMode() !== 'maxi' || event.button !== 0) return;
-            const handle = closestOrNull(event.target, '[data-resize]');
-            if (!handle) return;
+            const mode = logicalUiMode();
+            if (mode === 'button' || event.button !== 0) return;
+            const resizeHandle = closestOrNull(event.target, '[data-resize]');
+            if (!resizeHandle) return;
             event.preventDefault();
             event.stopPropagation();
             const rect = target.getBoundingClientRect();
             resizeDrag = {
-                dir: handle.dataset.resize || 'se',
+                mode,
+                dir: resizeHandle.dataset.resize || 'se',
                 x: event.clientX,
                 y: event.clientY,
                 left: rect.left,
@@ -5375,13 +5937,13 @@
             if (dir.includes('s')) height = resizeDrag.height + dy;
             if (dir.includes('w')) width = resizeDrag.width - dx;
             if (dir.includes('n')) height = resizeDrag.height - dy;
-            const size = clampWidgetSize(width, height);
+            const size = clampWidgetSize(width, height, resizeDrag.mode);
             width = size.width;
             height = size.height;
             if (dir.includes('w')) left = resizeDrag.left + resizeDrag.width - width;
             if (dir.includes('n')) top = resizeDrag.top + resizeDrag.height - height;
 
-            const safe = 8;
+            const safe = Number(GENERIC_UI_CONFIG.safeMargin || 8);
             left = Math.max(safe, Math.min(left, window.innerWidth - width - safe));
             top = Math.max(safe, Math.min(top, window.innerHeight - height - safe));
             widget.style.left = Math.round(left) + 'px';
@@ -5390,10 +5952,13 @@
             widget.style.bottom = 'auto';
             widget.style.width = Math.round(width) + 'px';
             widget.style.height = Math.round(height) + 'px';
-            state.left = Math.round(left);
-            state.top = Math.round(top);
-            state.maxiWidth = Math.round(width);
-            state.maxiHeight = Math.round(height);
+            const geometry = modeGeometry(resizeDrag.mode);
+            geometry.left = Math.round(left);
+            geometry.top = Math.round(top);
+            geometry.width = Math.round(width);
+            geometry.height = Math.round(height);
+            state.left = geometry.left;
+            state.top = geometry.top;
         }, true);
 
         window.addEventListener('pointerup', async () => {
@@ -5402,13 +5967,125 @@
             resizeDrag = null;
             if (!moved) return;
             suppressClickUntil = now() + 180;
-            await saveStatePatch({
-                left: state.left,
-                top: state.top,
-                maxiWidth: state.maxiWidth,
-                maxiHeight: state.maxiHeight
-            });
+            captureCurrentUiGeometry(true);
+            await saveUiGeometry();
         }, true);
+    }
+
+    // v10.0.1: panel placement is tied to the composer attachment (+) button.
+    // Read Aloud selectors / playback machinery are intentionally unchanged.
+    let composerAnchorUrl = '';
+    let composerAnchorUserMoved = false;
+    let composerAnchorLastBounds = '';
+
+    function findComposerAddButton() {
+        const composer = getComposerCandidates()[0];
+        if (!composer || !isElementLaidOut(composer)) return null;
+        const composerRect = composer.getBoundingClientRect();
+        // The attachments button can sit outside <form> in some ChatGPT layouts.
+        // Use composer geometry to exclude unrelated sidebar / project buttons.
+        const roots = [];
+        let root = findComposerRoot();
+        for (let i = 0; root && i < 3; i++, root = root.parentElement) {
+            if (!roots.includes(root)) roots.push(root);
+        }
+        const matches = [];
+        const seen = new Set();
+        for (const scope of roots) {
+            for (const button of safeQueryAll(scope, 'button,[role="button"]')) {
+                if (!button || seen.has(button) || !isElementVisible(button) ||
+                    closestOrNull(button, '#' + WIDGET_ID)) continue;
+                seen.add(button);
+                const r = button.getBoundingClientRect();
+                if (r.width < 14 || r.height < 14 || r.width > 90 || r.height > 90) continue;
+                if (r.left < composerRect.left - 115 || r.left > composerRect.right + 25 ||
+                    r.top < composerRect.top - 100 || r.bottom > composerRect.bottom + 95) continue;
+                const label = normalizeSpace([
+                    button.getAttribute('aria-label') || '',
+                    button.getAttribute('title') || '',
+                    button.getAttribute('data-testid') || ''
+                ].join(' '));
+                const labeledAttachment = /attach|upload|add files|add photos|add more|composer.plus|composer-plus|joindre|ajouter|fichier|pi[eè]ce jointe|t[eé]l[eé]vers/i.test(label);
+                const explicitlyWrong = /send|envoyer|dictat|record|micro|voice|read aloud|lecture|search|recherche|stop|cancel|tools|outils/i.test(label);
+                if (explicitlyWrong && !labeledAttachment) continue;
+                const svg = button.querySelector && button.querySelector('svg');
+                const plusPaths = svg && Array.from(svg.querySelectorAll('path,line')).map(el =>
+                    [el.getAttribute('d'),el.getAttribute('x1'),el.getAttribute('x2'),el.getAttribute('y1'),el.getAttribute('y2')].filter(Boolean).join(' ')).join(' ');
+                const plusGlyph = Boolean(plusPaths && (/M12\s+5.*(?:M5\s+12|M4\s+12)/i.test(plusPaths) ||
+                    /M5\s+12.*M12\s+5/i.test(plusPaths)));
+                // An explicit + descriptor always wins; unlabeled fallback should
+                // be the leftmost lower-row button of the composer itself.
+                const score = (labeledAttachment ? 1000 : 0) + (plusGlyph ? 250 : 0) -
+                    Math.max(0, r.left - composerRect.left) / 10 -
+                    Math.abs(r.bottom - composerRect.bottom) / 15 -
+                    (!scope.contains(composer) ? 25 : 0);
+                matches.push({button, score, labeledAttachment, plusGlyph, r});
+            }
+        }
+        if (!matches.length) return null;
+        matches.sort((a,b)=> b.score-a.score);
+        const chosen = matches[0];
+        // Require either identifiable attachment/plus semantics or the first
+        // button genuinely inside the active composer form, near the lower-left.
+        const form = closestOrNull(composer, 'form');
+        if (!chosen.labeledAttachment && !chosen.plusGlyph &&
+            !(form && form.contains(chosen.button) && chosen.r.left <= composerRect.left + 85 &&
+              chosen.r.top >= composerRect.top - 25)) return null;
+        return chosen.button;
+    }
+
+    function positionWidgetNextToComposer(force) {
+        if (!widget || !state.visible || dragging || resizeDrag ||
+            (composerAnchorUserMoved && !force)) return false;
+        const plus = findComposerAddButton();
+        if (!plus) return false; // Wait for ChatGPT's asynchronous composer mount.
+        const r = plus.getBoundingClientRect();
+        const width = widget.offsetWidth || 126;
+        const height = widget.offsetHeight || 400;
+        const gutter = 20;
+        let left = r.left - width - gutter;
+        let top = r.bottom - height + 22;
+        if (left < 4) {
+            // Narrow viewports: place above the +, not on top of the input.
+            left = Math.max(4, r.left);
+            top = r.top - height - 12;
+        }
+        left = Math.round(Math.min(Math.max(4, left), Math.max(4, window.innerWidth - width - 4)));
+        top = Math.round(Math.min(Math.max(4, top), Math.max(4, window.innerHeight - height - 4)));
+        const bounds = [left, top, width, height, r.left, r.top, r.bottom].join(':');
+        if (bounds === composerAnchorLastBounds && !force) return true;
+        composerAnchorLastBounds = bounds;
+        widget.style.left = left + 'px';
+        widget.style.top = top + 'px';
+        widget.style.right = 'auto';
+        widget.style.bottom = 'auto';
+        state.left = left;
+        state.top = top;
+        return true;
+    }
+
+    function installComposerAnchorWatcher() {
+        composerAnchorUrl = window.location.href;
+        composerAnchorUserMoved = false;
+        composerAnchorLastBounds = '';
+        positionWidgetNextToComposer(true);
+        // ChatGPT changes chats without a full page reload. Retarget the new
+        // composer after SPA navigation, including New Chat and Project chats.
+        window.setInterval(() => {
+            if (!widget) return;
+            const currentUrl = window.location.href;
+            if (currentUrl !== composerAnchorUrl) {
+                composerAnchorUrl = currentUrl;
+                composerAnchorUserMoved = false;
+                composerAnchorLastBounds = '';
+            }
+            positionWidgetNextToComposer(false);
+        }, 900);
+        window.addEventListener('resize', () => {
+            composerAnchorUserMoved = false;
+            composerAnchorLastBounds = '';
+            positionWidgetNextToComposer(true);
+        });
     }
 
     function centerWidgetInViewport(persist) {
@@ -5431,45 +6108,6 @@
         }
     }
 
-    async function positionMaxiAtRequestedReloadAnchor(persist) {
-        if (!widget) {
-            return;
-        }
-
-        state.minimized = false;
-        state.maximized = true;
-        state.visible = true;
-        updateWidget();
-
-        await new Promise((resolve) => window.requestAnimationFrame(() => {
-            window.requestAnimationFrame(resolve);
-        }));
-
-        state.dev = true;
-        state.maxiWidth = 300;
-        state.maxiHeight = 0;
-        updateWidget();
-        const left = 4;
-        const top = 4;
-
-        widget.style.left = left + 'px';
-        widget.style.top = top + 'px';
-        widget.style.right = 'auto';
-        widget.style.bottom = 'auto';
-        state.left = left;
-        state.top = top;
-
-        if (persist) {
-            await saveStatePatch({
-                left: state.left,
-                top: state.top,
-                minimized: false,
-                maximized: true,
-                visible: true
-            });
-        }
-    }
-
     function ensureWidgetInsideViewport(persist) {
         if (!widget || !state.visible || state.left === null || state.top === null) {
             return;
@@ -5486,39 +6124,23 @@
     }
 
     async function setWidgetVisible(nextVisible, centerOnShow) {
-        state.visible = Boolean(nextVisible);
-        if (state.visible && centerOnShow) {
-            state.minimized = false;
-            await saveStatePatch({ visible: true, minimized: false });
-            updateWidget();
-            centerWidgetInViewport(true);
-            setStatus('Visible');
-            return;
-        }
-        await saveStatePatch({ visible: state.visible });
+        if (!nextVisible && state.visible) captureCurrentUiGeometry();
+        if (nextVisible) {
+            GENERIC_UI.openRemembered(state, VOICE_UI.readTab().mode);
+            applyLogicalUiMode(GENERIC_UI.logicalMode(state));
+        } else state.visible = false;
+        VOICE_UI.saveTab(state);
+        await saveUiGeometry();
+        await saveStatePatch({visible:state.visible,minimized:state.minimized,maximized:state.maximized,dev:state.dev});
         updateWidget();
     }
 
     async function toggleWidgetFromExtensionAction() {
-        if (!widget) {
-            createWidget();
-        }
-
+        if (!widget) createWidget();
         const currentlyVisible = Boolean(state.visible && widget && !widget.classList.contains('cgas-mini-hidden'));
-
-        if (!currentlyVisible) {
-            state.visible = true;
-            await saveStatePatch({ visible: true });
-            updateWidget();
-            setStatus('Visible');
-            return { visible: true, restoredPosition: true };
-        }
-
-        state.visible = false;
-        await saveStatePatch({ visible: false });
-        updateWidget();
-        setStatus('Hidden');
-        return { visible: false, restoredPosition: false };
+        await setWidgetVisible(!currentlyVisible, false);
+        setStatus(state.visible ? 'Visible / ' + logicalUiMode() : 'Hidden');
+        return {visible:state.visible,restoredPosition:state.visible};
     }
 
     function installRuntimeMessageListener() {
@@ -5550,52 +6172,36 @@
     function updateWidget() {
         if (!widget) return;
 
+        const logicalMode = logicalUiMode();
         const mode = currentWidgetMode();
         widget.classList.toggle('cgas-mini-on', state.fullFlowEnabled);
-        widget.classList.toggle('cgas-mini-minimized', mode === 'button');
-        widget.classList.toggle('cgas-mini-maximized', mode === 'maxi');
-        widget.classList.toggle('cgas-mode-button', mode === 'button');
-        widget.classList.toggle('cgas-mode-mini', mode === 'mini');
-        widget.classList.toggle('cgas-mode-maxi', mode === 'maxi');
-        widget.classList.toggle('cgas-dev', state.dev);
+        widget.classList.toggle('cgas-mini-minimized', logicalMode === 'button');
+        widget.classList.toggle('cgas-mini-maximized', logicalMode === 'maxiUser' || logicalMode === 'maxiDev');
+        widget.classList.toggle('cgas-mode-button', logicalMode === 'button');
+        widget.classList.toggle('cgas-mode-mini', logicalMode === 'mini');
+        widget.classList.toggle('cgas-mode-maxi', logicalMode === 'maxiUser' || logicalMode === 'maxiDev');
+        widget.classList.toggle('cgas-mode-maxi-user', logicalMode === 'maxiUser');
+        widget.classList.toggle('cgas-mode-maxi-dev', logicalMode === 'maxiDev');
+        widget.classList.toggle('cgas-dev', logicalMode === 'maxiDev');
         widget.classList.toggle('cgas-mini-hidden', !state.visible);
 
-        // Mini matches Export: place the SAME live status just above its footer.
-        // Maxi keeps the status beneath the header; Button still hides it.
-        // Move the existing node only on actual mode transitions to avoid churn.
-        const widgetStatus = document.getElementById('cgas-mini-status');
-        const widgetFooter = document.getElementById('cgas-mini-footer');
-        const widgetHeader = document.getElementById('cgas-mini-header');
-        if (widgetStatus && widgetFooter && widgetHeader) {
-            if (mode === 'mini') {
-                if (widgetStatus.nextElementSibling !== widgetFooter) {
-                    widget.insertBefore(widgetStatus, widgetFooter);
-                }
-            } else if (widgetHeader.nextElementSibling !== widgetStatus) {
-                widgetHeader.insertAdjacentElement('afterend', widgetStatus);
-            }
-        }
+        widget.classList.toggle('cgx-mode-button', logicalMode === 'button');
+        widget.classList.toggle('cgx-mode-mini', logicalMode === 'mini');
+        widget.classList.toggle('cgx-mode-maxi', logicalMode === 'maxiUser' || logicalMode === 'maxiDev');
+        widget.classList.toggle('cgx-dev', logicalMode === 'maxiDev');
+        if (voiceUi) voiceUi.render();
 
-        if (state.left !== null && state.top !== null) {
-            widget.style.left = state.left + 'px';
-            widget.style.top = state.top + 'px';
-            widget.style.right = 'auto';
-            widget.style.bottom = 'auto';
-        }
-        applyModeSize();
+        applyModeGeometry();
 
-        const devToggle = document.getElementById('cgas-dev-toggle');
-        if (devToggle) {
-            devToggle.textContent = state.dev ? 'User' : 'Dev';
-            devToggle.classList.toggle('on', state.dev);
-        }
         const reloadButton = document.getElementById('cgas-mini-reload-ext');
-        if (reloadButton) reloadButton.textContent = 'Reload Ext';
+        if (reloadButton) reloadButton.textContent = 'Reload X';
 
-        const maxiDirect = document.getElementById('cgas-maxi-direct');
-        if (maxiDirect) maxiDirect.classList.toggle('on', mode === 'maxi');
-        const miniDirect = document.getElementById('cgas-mini-direct');
-        if (miniDirect) miniDirect.classList.toggle('on', mode === 'mini');
+        const downButton = document.getElementById('cgas-mini-minimize');
+        if (downButton) downButton.disabled = !previousLogicalUiMode(logicalMode);
+        const upButton = document.getElementById('cgas-mini-maximize');
+        if (upButton) upButton.disabled = !nextLogicalUiMode(logicalMode);
+        const buttonExpand = document.getElementById('cgas-button-expand');
+        if (buttonExpand) buttonExpand.disabled = logicalMode !== 'button';
 
         const fullFlowToggle = document.getElementById('cgas-mini-toggle');
         if (fullFlowToggle) {
@@ -5618,6 +6224,14 @@
             sendToggle.textContent = 'AutoSend';
             sendToggle.classList.toggle('cgas-mini-send-on', state.sendEnabled);
             sendToggle.classList.toggle('cgas-mini-send-off', !state.sendEnabled);
+        }
+
+        const autoScrollButton = document.getElementById('cgas-mini-auto-scroll');
+        if (autoScrollButton) {
+            autoScrollButton.textContent = 'AutoScroll';
+            autoScrollButton.setAttribute('aria-pressed', String(state.autoScrollEnabled));
+            autoScrollButton.classList.toggle('cgas-mini-send-on', state.autoScrollEnabled);
+            autoScrollButton.classList.toggle('cgas-mini-send-off', !state.autoScrollEnabled);
         }
 
         const triggerReadAloud = document.getElementById('cgas-mini-trigger-readaloud');
@@ -5657,9 +6271,6 @@
 
         const titleElement = document.getElementById('cgas-mini-title');
         if (titleElement) {
-            titleElement.textContent = mode === 'mini'
-                ? 'Voice Control'
-                : 'AI Voice Control @NoXoZ.be - v' + VERSION;
             titleElement.title = platformProfile.label + ' — AI Voice Control v' + VERSION;
         }
 

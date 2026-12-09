@@ -1,9 +1,9 @@
 <!--
 PATH: DONATE.md
 PROJECT: NoXoZ AI Voice Control
-VERSION: v10.0.0
+VERSION: v11.0.0
 AUTHOR: Bruno DELNOZ / @NoXoZ.be
-DATE: 2026-10-13
+DATE: 2026-12-09 CET
 PURPOSE: Optional project support and payment privacy
 -->
 
@@ -23,4 +23,4 @@ Stripe handles the payment process directly. AI Voice Control does not process o
 
 Thank you for supporting independent software development. 💜
 
-— **NoXoZ.be** · v10.0.0
+— **NoXoZ.be** · v11.0.0

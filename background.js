@@ -8,10 +8,15 @@
  * PROJECT      : NoXoZ_AI_VoiceControl
  * PROJECT ROOT : /mnt/data2_78g/Security/scripts/Projects_web/NoXoZ_AI_VoiceControl/
  * TARGET USAGE : Browser action show/hide bridge for ChatGPT / Claude AutoSend widget.
- * VERSION      : v10.0.0
- * DATE         : 2026-10-13 05:55 CEST
+ * VERSION      : v11.0.0
+ * DATE         : 2026-12-09
  * ==============================================================================
  * CHANGELOG:
+ *   v10.2.0 – 2026-12-02 – Load Generic UI 7.0.3 host adapter and theme; preserve existing reload bridge.
+ *   v10.1.0 – 2026-11-09 – Load Generic UI modules before product content script; preserve existing reload bridge.
+ *   v10.0.6 – 2026-10-31 20:06 CET – Release metadata synchronized; background runtime behavior unchanged.
+ *   v10.0.5 – 2026-10-31 19:16 CET – Release metadata synchronized; background runtime behavior unchanged.
+ *   v10.0.4 – 2026-10-31 19:03 CET – Release metadata synchronized; background runtime behavior unchanged.
  *   v9.0.1 – 2026-10-13 – Runtime version synchronized; existing network hook preserved.
  *   v8.12.24 – 2026-10-13 – Bruno DELNOZ / ChatGPT
  *       - Package/runtime metadata synchronized with the prompt-centered Full Flow state machine.
@@ -111,8 +116,8 @@
     'use strict';
 
     const TOGGLE_MESSAGE = { type: 'CGAS_ACTION_TOGGLE_WIDGET' };
-    const SCRIPT_FILES = ['content-autosend.js', 'donate-mini.js'];
-    const CSS_FILE = 'autosend-style.css';
+    const SCRIPT_FILES = ['ui/generic-ui-config.js', 'ui/generic-ui.js', 'ui/voice-ui-adapter.js', 'content-autosend.js'];
+    const CSS_FILES = ['ui/generic-ui.css', 'autosend-style.css', 'ui/voice-ui-theme.css'];
 
     const REFRESH_AFTER_RELOAD_KEY = 'cgas.refreshAfterReload';
     const LOADED_VERSION_KEY = 'cgas.loadedManifestVersion';
@@ -212,7 +217,7 @@
                 resolve({ ok: false, error: 'chrome.scripting.insertCSS unavailable' });
                 return;
             }
-            chrome.scripting.insertCSS({ target: { tabId }, files: [CSS_FILE] }, () => {
+            chrome.scripting.insertCSS({ target: { tabId }, files: CSS_FILES }, () => {
                 const runtimeError = chrome.runtime.lastError;
                 if (runtimeError) {
                     resolve({ ok: false, error: runtimeError.message || String(runtimeError) });

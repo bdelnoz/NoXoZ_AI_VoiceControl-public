@@ -1,4 +1,4 @@
-/* NoXoZ AI Voice Control - v10.0.0 - Export Mini footer status alignment - @NoXoZ.be
+/* NoXoZ AI Voice Control - v10.0.2 - Export Mini footer status alignment - @NoXoZ.be
  * 2026-10-09: Gray idle, blue hover and active states; Export exact donate sizing.
  * Existing selectors, sizing controls, status line and resize behavior retained.
  */
@@ -42,10 +42,12 @@
 .cgas-main-toggle{min-height:31px;font-size:12px;background:rgba(68,51,104,.24);color:#EFE2FF;border-color:rgba(152,121,197,.34)}
 .cgas-main-toggle.cgas-mini-active{background:rgba(99,54,155,.88);color:#FCF6FF;border-color:rgba(171,115,220,.92)}
 
-#cgas-mini-tos-toggle.cgas-mini-tos-on,#cgas-mini-send-toggle.cgas-mini-send-on,#cgas-mini-trigger-readaloud.cgas-mini-trigger-readaloud-on{
+#cgas-mini-tos-toggle.cgas-mini-tos-on,#cgas-mini-send-toggle.cgas-mini-send-on,
+#cgas-mini-auto-scroll.cgas-mini-send-on,#cgas-mini-trigger-readaloud.cgas-mini-trigger-readaloud-on{
   background:rgba(99,54,155,.84);color:#FCF6FF;border-color:rgba(171,115,220,.86)
 }
-#cgas-mini-tos-toggle.cgas-mini-tos-off,#cgas-mini-send-toggle.cgas-mini-send-off,#cgas-mini-trigger-readaloud.cgas-mini-trigger-readaloud-off{
+#cgas-mini-tos-toggle.cgas-mini-tos-off,#cgas-mini-send-toggle.cgas-mini-send-off,
+#cgas-mini-auto-scroll.cgas-mini-send-off,#cgas-mini-trigger-readaloud.cgas-mini-trigger-readaloud-off{
   background:rgba(56,37,86,.58);color:#F1E2FF;border-color:rgba(183,80,255,.32)
 }
 
@@ -204,6 +206,7 @@
 #cgas-mini-widget .cgas-main-toggle.cgas-mini-active,
 #cgas-mini-widget #cgas-mini-tos-toggle.cgas-mini-tos-on,
 #cgas-mini-widget #cgas-mini-send-toggle.cgas-mini-send-on,
+#cgas-mini-widget #cgas-mini-auto-scroll.cgas-mini-send-on,
 #cgas-mini-widget #cgas-mini-trigger-readaloud.cgas-mini-trigger-readaloud-on,
 #cgas-mini-widget #cgas-mini-readaloud.cgas-mini-readaloud-on,
 #cgas-mini-widget #cgas-mini-stop-readaloud.cgas-mini-stop-readaloud-active{
@@ -213,6 +216,7 @@
 }
 #cgas-mini-widget #cgas-mini-tos-toggle.cgas-mini-tos-off,
 #cgas-mini-widget #cgas-mini-send-toggle.cgas-mini-send-off,
+#cgas-mini-widget #cgas-mini-auto-scroll.cgas-mini-send-off,
 #cgas-mini-widget #cgas-mini-trigger-readaloud.cgas-mini-trigger-readaloud-off,
 #cgas-mini-widget #cgas-mini-readaloud.cgas-mini-readaloud-off{
   background:rgba(47,32,76,.72);
@@ -298,6 +302,7 @@
 #cgas-mini-widget :is(.cgas-head-btn.on,.cgas-main-toggle.cgas-mini-active,
  #cgas-mini-tos-toggle.cgas-mini-tos-on,
  #cgas-mini-send-toggle.cgas-mini-send-on,
+ #cgas-mini-auto-scroll.cgas-mini-send-on,
  #cgas-mini-trigger-readaloud.cgas-mini-trigger-readaloud-on,
  #cgas-mini-readaloud.cgas-mini-readaloud-on,
  #cgas-mini-stop-readaloud.cgas-mini-stop-readaloud-active){
@@ -308,6 +313,7 @@
 /* Inactive selectors remain subtle, never filled with vivid purple. */
 #cgas-mini-widget :is(#cgas-mini-tos-toggle.cgas-mini-tos-off,
  #cgas-mini-send-toggle.cgas-mini-send-off,
+ #cgas-mini-auto-scroll.cgas-mini-send-off,
  #cgas-mini-trigger-readaloud.cgas-mini-trigger-readaloud-off,
  #cgas-mini-readaloud.cgas-mini-readaloud-off){
   background:var(--cgas-export-neutral);
@@ -497,6 +503,7 @@
 #cgas-mini-widget .cgas-main-toggle.cgas-mini-active,
 #cgas-mini-widget #cgas-mini-tos-toggle.cgas-mini-tos-on,
 #cgas-mini-widget #cgas-mini-send-toggle.cgas-mini-send-on,
+#cgas-mini-widget #cgas-mini-auto-scroll.cgas-mini-send-on,
 #cgas-mini-widget #cgas-mini-trigger-readaloud.cgas-mini-trigger-readaloud-on,
 #cgas-mini-widget #cgas-mini-readaloud.cgas-mini-readaloud-on{
   background:rgba(96,165,250,.24);
@@ -505,6 +512,7 @@
 }
 #cgas-mini-widget #cgas-mini-tos-toggle.cgas-mini-tos-off,
 #cgas-mini-widget #cgas-mini-send-toggle.cgas-mini-send-off,
+#cgas-mini-widget #cgas-mini-auto-scroll.cgas-mini-send-off,
 #cgas-mini-widget #cgas-mini-trigger-readaloud.cgas-mini-trigger-readaloud-off,
 #cgas-mini-widget #cgas-mini-readaloud.cgas-mini-readaloud-off,
 #cgas-mini-widget #cgas-mini-platform-mode,
@@ -767,4 +775,115 @@
   text-overflow:ellipsis;
   -webkit-line-clamp:unset;
   -webkit-box-orient:initial;
+}
+
+
+/* ==========================================================================
+ * v10.1.0 — Generic UI shell integration
+ * Four display levels: BUTTON <-> MINI <-> MAXI USER <-> MAXI DEV.
+ * Product actions remain untouched; this block only adapts shell geometry.
+ * ========================================================================= */
+#cgas-mini-widget .cgas-button-shell{display:contents}
+#cgas-mini-widget #cgas-button-expand{display:none}
+#cgas-mini-widget.cgas-mode-button .cgas-button-shell{
+  display:flex!important;
+  align-items:center!important;
+  gap:3px!important;
+}
+#cgas-mini-widget.cgas-mode-button #cgas-button-expand{display:block!important}
+#cgas-mini-widget.cgas-mode-button{
+  width:auto!important;
+  min-width:30px!important;
+  padding:3px!important;
+}
+#cgas-mini-widget.cgas-mode-button #cgas-mini-toggle{
+  width:34px!important;
+  height:26px!important;
+  min-height:26px!important;
+  border-radius:5px!important;
+  font-size:9px!important;
+}
+#cgas-mini-widget.cgas-mode-button .noxoz-ui-arrow{
+  width:14px!important;
+  min-width:14px!important;
+  height:24px!important;
+}
+
+/* Navigation is on the controls row beneath the title. */
+#cgas-mini-widget .cgas-controls-row{align-items:center}
+#cgas-mini-widget .cgas-spacer{flex:1 1 auto}
+#cgas-mini-widget .cgas-mode-down,
+#cgas-mini-widget .cgas-mode-up{
+  border:0!important;
+  background:transparent!important;
+  border-radius:0!important;
+}
+
+/* MINI uses its established width until the user resizes it.
+ * All non-BUTTON modes use the p29 technical minimum of 24x24. */
+#cgas-mini-widget.cgas-mode-mini,
+#cgas-mini-widget.cgas-mode-maxi-user,
+#cgas-mini-widget.cgas-mode-maxi-dev{
+  min-width:24px!important;
+  min-height:24px!important;
+  max-width:calc(100vw - 16px)!important;
+  max-height:calc(100vh - 16px)!important;
+}
+#cgas-mini-widget.cgas-mode-maxi-user{width:274px}
+#cgas-mini-widget.cgas-mode-maxi-dev{width:314px}
+
+/* p29: MINI, MAXI USER and MAXI DEV are resizable in both directions. */
+#cgas-mini-widget.cgas-mode-mini .cgas-resize-handle,
+#cgas-mini-widget.cgas-mode-maxi .cgas-resize-handle{
+  position:absolute;
+  z-index:5;
+  display:block;
+  background:transparent;
+}
+#cgas-mini-widget.cgas-mode-mini .cgas-resize-n,
+#cgas-mini-widget.cgas-mode-maxi .cgas-resize-n{left:14px;right:14px;top:0;height:7px;cursor:ns-resize}
+#cgas-mini-widget.cgas-mode-mini .cgas-resize-s,
+#cgas-mini-widget.cgas-mode-maxi .cgas-resize-s{left:14px;right:14px;bottom:0;height:7px;cursor:ns-resize}
+#cgas-mini-widget.cgas-mode-mini .cgas-resize-e,
+#cgas-mini-widget.cgas-mode-maxi .cgas-resize-e{top:14px;right:0;bottom:14px;width:7px;cursor:ew-resize}
+#cgas-mini-widget.cgas-mode-mini .cgas-resize-w,
+#cgas-mini-widget.cgas-mode-maxi .cgas-resize-w{top:14px;left:0;bottom:14px;width:7px;cursor:ew-resize}
+#cgas-mini-widget.cgas-mode-mini .cgas-resize-ne,
+#cgas-mini-widget.cgas-mode-maxi .cgas-resize-ne{top:0;right:0;width:16px;height:16px;cursor:nesw-resize}
+#cgas-mini-widget.cgas-mode-mini .cgas-resize-nw,
+#cgas-mini-widget.cgas-mode-maxi .cgas-resize-nw{top:0;left:0;width:16px;height:16px;cursor:nwse-resize}
+#cgas-mini-widget.cgas-mode-mini .cgas-resize-se,
+#cgas-mini-widget.cgas-mode-maxi .cgas-resize-se{right:1px;bottom:1px;width:16px;height:16px;cursor:nwse-resize}
+#cgas-mini-widget.cgas-mode-mini .cgas-resize-sw,
+#cgas-mini-widget.cgas-mode-maxi .cgas-resize-sw{left:0;bottom:0;width:16px;height:16px;cursor:nesw-resize}
+
+/* BUTTON is the only non-resizable state. */
+#cgas-mini-widget.cgas-mode-button .cgas-resize-handle{display:none!important}
+
+/* Generic mode navigation replaces obsolete direct mode controls. */
+#cgas-mini-widget #cgas-dev-toggle,
+#cgas-mini-widget #cgas-maxi-direct,
+#cgas-mini-widget #cgas-mini-direct{display:none!important}
+
+/* MINI keeps title + controls row; arrows stay upper-right on the second row. */
+#cgas-mini-widget.cgas-mode-mini #cgas-mini-header{
+  display:block!important;
+  margin-bottom:4px;
+}
+#cgas-mini-widget.cgas-mode-mini .cgas-title-row{
+  display:flex!important;
+  width:100%;
+}
+#cgas-mini-widget.cgas-mode-mini .cgas-controls-row{
+  display:flex!important;
+  width:100%;
+  margin-top:2px;
+}
+#cgas-mini-widget.cgas-mode-mini #cgas-mini-title{
+  width:100%;
+  text-align:left;
+}
+#cgas-mini-widget.cgas-mode-mini #cgas-mini-reload-ext,
+#cgas-mini-widget.cgas-mode-mini #cgas-mini-platform-mode{
+  display:none!important;
 }

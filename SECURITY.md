@@ -1,13 +1,13 @@
 <!--
 PATH: SECURITY.md
 PROJECT: NoXoZ AI Voice Control
-VERSION: v10.0.0
+VERSION: v11.0.0
 AUTHOR: Bruno DELNOZ / @NoXoZ.be
-DATE: 2026-10-13
+DATE: 2026-12-09 CET
 PURPOSE: Public extension security and reporting policy
 -->
 
-# Security — NoXoZ AI Voice Control v10.0.0
+# Security — NoXoZ AI Voice Control v11.0.0
 
 > Independent project; not affiliated with, endorsed by, sponsored by or officially connected to OpenAI or Anthropic.
 
